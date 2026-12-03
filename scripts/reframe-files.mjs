@@ -27,7 +27,7 @@ export const assetHashes={
   "inset-model.json": "7b3eaa861cba11287c7b5218e2d2805de58f712ff83f57c0b562420f0d3ee544",
   "lighttable-print.jpg": "8f415dea2ce706e4694a32e686607f5b6fdf79ca08a98624a5285171532b3fc4",
   "meal-novelty.mjs": "55742c466cb4459c532ae8f18b31f25c932ba01de21b2c0f817824cf34c0794d",
-  "model-download.mjs": "9be5719272ea4f73c85e4deb467923fad06b7daddce3798ea39a334226a5d395",
+  "model-download.mjs": "63c78e9bad46e62dbe281d306dcd472aaf3e863b8abbfbbbbc7fdd4ea5b690d8",
   "model.mjs": "3a12b33ae1eb8819fdb9759588144be4fadf7a779551e9267381f3e38f7806b1",
   "person-mask.mjs": "26621ca54455cbfb3a40b336c0151b6052260e11f7daecaae7c5aafa59e9fbf1",
   "photo-admission.mjs": "d969533ea79ebf640d0644bd77df6620d45c2d7388dc8920af6e86ffeb157eea",
