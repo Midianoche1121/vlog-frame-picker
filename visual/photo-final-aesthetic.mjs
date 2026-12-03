@@ -1,3 +1,4 @@
+import {visibleTimeout,yieldProcessing} from "./scan-scheduling.mjs";
 import {foodFingerprint} from "./meal-novelty.mjs?edition=102";
 import {loadSubjectConsensus,supportedSubjectScore} from "./subject-consensus.mjs?edition=102";
 import {reviewSubjectBlocks} from "./subject-diagram.mjs?edition=102";
@@ -34,11 +35,12 @@ export function updateAlbumScores(editorial,rating,album){
 }
 function bounded(job,signal,ms){
   return new Promise((ok,no)=>{
-    const timer=setTimeout(()=>no(Error("照片精评超时")),ms);
-    const abort=()=>no(signal.reason||new DOMException("Aborted","AbortError"));
+    const cleanup=()=>{cancelTimeout();signal.removeEventListener("abort",abort);};
+    const abort=()=>{cleanup();no(signal.reason||new DOMException("Aborted","AbortError"));};
+    const cancelTimeout=visibleTimeout(()=>{cleanup();no(Error("照片精评超时"));},ms);
     signal.addEventListener("abort",abort,{once:true});
     if(signal.aborted)abort();
-    Promise.resolve(job).then(ok,no).finally(()=>{clearTimeout(timer);signal.removeEventListener("abort",abort);});
+    Promise.resolve(job).then(value=>{cleanup();ok(value);},error=>{cleanup();no(error);});
   });
 }
 export async function refineFinalAlbum(asset,format,signal,stillCurrent,progress,commit=()=>{}){
@@ -59,7 +61,7 @@ export async function refineFinalAlbum(asset,format,signal,stillCurrent,progress
   return runFinalQueue({asset,format,model:modelVersion,primaryOptions:options,allOptions:all,resolveKeys,
     primaryFrom:opts=>fullFilmPicks(groupedMoments(opts),opts,64).map(g=>opts[g[0]]).filter(p=>p.editorial&&p.crop),
     scoreBatch:(picks,extra,report)=>scoreRequested(asset,picks,extra,signal,check,report),
-    check,progress,commit,yieldTurn:()=>new Promise(resolve=>setTimeout(resolve,0))});
+    check,progress,commit,yieldTurn:yieldProcessing});
 }
 async function scoreRequested(asset,shortlist,extra,signal,check,progress){
   const requested=new Map(shortlist.filter(p=>p.editorial&&p.crop).map(p=>[key(p.time,p.crop),p]));

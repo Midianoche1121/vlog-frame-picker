@@ -1,29 +1,11 @@
-import {tensorRuntime} from './model.mjs?edition=101';
-import {loadWeightModel} from './model-download.mjs';
+import {loadTOPIQModel} from './topiq-weights.mjs';
 import {travelPixels} from './travel-resize.mjs';
 const asset=name=>new URL('./vendor/topiq-tf/'+name,import.meta.url);
 const shapes=[[512,384],[384,512],[384,384],[672,384],[384,672]];
 const plans=new Map();
-let weights;
 async function readPlan(name){
   const r=await fetch(asset(name));if(!r.ok)throw Error('美学运算文件不可用 '+name);
   return r.json();
-}
-async function init(spec,readWeights){
-  const tf=await tensorRuntime();
-  const buf=await readWeights();
-  const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),b=>b.toString(16).padStart(2,'0')).join('');
-  if(hash!==spec.sha256)throw Error('美学模型校验失败');
-  const values=spec.weights.map(s=>{
-    if(s.shapeOnly)return s.value;
-    const count=s.shape.reduce((a,b)=>a*b,1);
-    if(s.value)return tf.tensor(s.value,s.shape);
-    if(s.f!==undefined)return tf.tensor(new Float32Array(buf.buffer,s.f,count),s.shape);
-    const dim=s.shape.at(-1),scale=new Float32Array(buf.buffer,s.scale,dim),q=new Int8Array(buf.buffer,s.q,count);
-    const vals=new Float32Array(count);for(let i=0;i<count;i++)vals[i]=q[i]*scale[i%dim];
-    return tf.tensor(vals,s.shape);
-  });
-  return {tf,values};
 }
 function compiled(key){
   if(!plans.has(key))plans.set(key,readPlan(key+'.json').then(({ops})=>{
@@ -77,7 +59,7 @@ function execute(tf,op,v,a){
   }
 }
 export async function predictTOPIQ(image){
-  const {tf,values}=await(weights??=loadWeightModel("aesthetic",init).catch(e=>{weights=null;throw e;}));
+  const {tf,values}=await loadTOPIQModel();
   const sw=image.videoWidth||image.naturalWidth||image.width,sh=image.videoHeight||image.naturalHeight||image.height;
   const [w,h]=shapes.reduce((best,cur)=>Math.abs(Math.log(cur[0]/cur[1]*sh/sw))<Math.abs(Math.log(best[0]/best[1]*sh/sw))?cur:best);
   const {ops,uses}=await compiled(w+'x'+h),left={...uses},live=new Map();

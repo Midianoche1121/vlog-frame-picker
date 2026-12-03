@@ -9,10 +9,10 @@
   <title>帧致 · 摄影选片台</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./studio.css?edition=100">
-  <link rel="stylesheet" href="./contact-sheet.css?edition=100">
+  <link rel="stylesheet" href="./contact-sheet.css?edition=104">
   <link rel="stylesheet" href="./preference.css?edition=100">
   <link rel="stylesheet" href="./desk.css?edition=103">
-  <script type="module" src="./photo-workspace.mjs?edition=103"></script>
+  <script type="module" src="./photo-workspace.mjs?edition=104"></script>
   <script type="module" src="./print-gallery.mjs?edition=101"></script>
 </head>
 <body>
@@ -77,13 +77,20 @@
   <div class="desk-layout">
   <aside id="chapters" hidden aria-labelledby="segments-title">
     <div class="segment-heading"><div><h2 id="segments-title">片段索引</h2><span id="chapter-count"></span></div><button type="button" id="rail-toggle" aria-expanded="false" aria-controls="chapter-list">展开</button></div>
-    <button type="button" id="atlas-open" aria-haspopup="dialog"><i class="contact-icon" aria-hidden="true"></i>全片总览</button>
+    <div class="rail-overview">
+      <button type="button" id="atlas-open" aria-haspopup="dialog"><i class="contact-icon" aria-hidden="true"></i>全片总览</button>
+      <div id="index-state" hidden>
+        <small id="index-message" role="status"></small>
+        <progress id="index-progress" max="1" value="0" aria-label="全片索引进度" aria-describedby="index-message"></progress>
+        <button type="button" id="retry-models" hidden>补全识别</button>
+        <button type="button" id="retry-aesthetic" hidden>重试照片精评</button>
+      </div>
+    </div>
     <button type="button" id="whole-film" hidden><span class="back-glyph" aria-hidden="true">←</span>返回全片</button>
     <input type="search" id="find-part" aria-label="查找片段名称或原片时间" placeholder="查名称或时间，如 26:51">
     <div id="chapter-list" role="group" aria-label="浏览已整理的片段"></div>
     <p class="meta" id="rail-empty" hidden>没有匹配的片段</p>
     <div class="rail-foot"><button type="button" id="add-range"><span aria-hidden="true">＋</span> 添加片段</button><a id="case-source" target="_blank" rel="noopener" hidden>查看原作</a></div>
-    <div id="index-state" hidden><progress id="index-progress" max="1" value="0" aria-label="全片索引进度"></progress><small id="index-message" role="status"></small><button type="button" id="retry-models" hidden>补全识别</button><button type="button" id="retry-aesthetic" hidden>重试照片精评</button></div>
   </aside>
   <div class="desk-main">
   <section id="range-panel" hidden aria-label="预览原片与调整片段">

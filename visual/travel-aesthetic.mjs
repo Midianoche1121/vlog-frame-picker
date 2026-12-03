@@ -40,7 +40,7 @@ export async function loadTravelAesthetic(){
   return async function score(images,context={}){
     if(!images.length)return [];
     if(context.precision==='final'){
-      const [model,params,publication]=await Promise.all([import('./topiq-tf.mjs'),head('domain-topiq'),context.onPublication?head('publication'):null]);
+      const [model,params,publication]=await Promise.all([import('./topiq-tf.mjs?edition=104'),head('domain-topiq'),context.onPublication?head('publication'):null]);
       const result=[];
       for(const image of images){
         const {features}=await model.predictTOPIQ(image);

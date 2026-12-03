@@ -1,11 +1,11 @@
 import {visibleKeys} from "./progressive-final.mjs?edition=102";
-import {finalModelVersion,finalQueueVersion,refineFinalAlbum} from "./photo-final-aesthetic.mjs?edition=102";
+import {finalModelVersion,finalQueueVersion,refineFinalAlbum} from "./photo-final-aesthetic.mjs?edition=104";
 import {photoRatios,choicesFor} from "./photo-rank.mjs?edition=101";
 import {destinations,recommendedFormat} from "./photo-destinations.mjs";
 import {analyzePhotos,originalFrame} from "./photo-analysis.mjs?edition=101";
 import {openVideo,releaseVideo,seekVideo} from "./video-io.mjs";
 import {film,chapters,originalLink,isCaseFile} from "./photo-sample.mjs";
-import {discoverSegments,readCovers} from "./photo-segments.mjs?edition=102";
+import {discoverSegments,readCovers} from "./photo-segments.mjs?edition=104";
 import {closeRetouch} from "./photo-retouch.mjs?edition=101";
 import {openSheet,refreshSegments} from "./photo-interactions.mjs?edition=101";
 import {assessCrops} from "./photo-aesthetic.mjs?edition=102";
@@ -15,8 +15,10 @@ import {makeGallery} from "./photo-gallery.mjs?edition=102";
 import {createPreferenceStudio} from "./preference-studio.mjs?edition=102";
 import {localPreferences,temporaryPreferences} from "./preference-store.mjs?edition=102";
 import {attachChapterPreview,createRangeStrip} from "./photo-segment-controls.mjs?edition=101";
-import {attachAtlas,attachSheetHandle,coverImport,uncoverImport,formatLabels,createFormatPreviews} from "./photo-desk-panels.mjs?edition=102";
+import {attachAtlas,attachSheetHandle,coverImport,uncoverImport,formatLabels,createFormatPreviews} from "./photo-desk-panels.mjs?edition=104";
 import {readGenreEdits,correctedPhoto,includeGenreEdits} from "./photo-edits.mjs?edition=102";
+import {loadTravelVision} from "./travel-vision.mjs";
+import {prepareTOPIQWeights} from "./topiq-weights.mjs";
 import {modelDownloadProgress,observeModelDownloads} from "./model-download.mjs";
 
 const $ = id => document.getElementById(id);
@@ -51,21 +53,18 @@ function renderModelDownload(){
   if(failed){
     mode="error";title="视觉模型加载中断";
     detail=failed.name==="照片精评"&&!$("retry-aesthetic").hidden
-      ? "可在片段索引中点击「重试照片精评」" : failed.name+"未能就绪，可重新导入视频再试";
+      ? "可在片段索引中点击「重试照片精评」" : failed.name+"未能就绪，请点击「重新选片」重试";
   }else if(reading){
-    title="正在下载视觉模型权重";detail="正在读取"+reading+"权重";
+    title="正在下载视觉模型权重";detail="正在读取"+reading+"权重"+(active.preparingScan?"，全部就绪后开始扫描":"");
   }else if(initializing){
     title="正在初始化视觉模型";detail=initializing+"权重已读取";
   }else if(starting){
     title="正在准备视觉模型";detail="准备读取"+starting+"权重";
   }else if(active.showWeightsReady){
-    title="视觉模型权重已就绪";detail="场景识别与照片精评均可使用";
-  }else if(active.weightWait&&models.some(model=>model.phase==="idle")){
-    if(models.every(model=>model.phase==="idle")){
-      title="正在准备视觉模型";detail="正在获取权重清单";
-    }else{
-      mode="waiting";title="视觉模型权重下载进度";detail=active.weightWait;
-    }
+    title="视觉模型权重已就绪";detail=active.preparingScan?"即将扫描原片":"场景识别和照片精评权重已读取";
+  }else if(active.preparingScan){
+    title=percent===100?"视觉模型权重已就绪":"正在准备视觉模型";
+    detail=percent===100?"即将扫描原片":"两套权重就绪后会自动扫描原片";
   }else{
     panel.hidden=true;return;
   }
@@ -105,6 +104,10 @@ const taste=createPreferenceStudio({getAsset:()=>active,initialStore:entrySessio
     gallery.resume();
     if(active?.dirty)refreshOverview(active);
   }});
+async function prepareScanWeights(){
+  await loadTravelVision();
+  await prepareTOPIQWeights();
+}
 function startIndex(asset,cached){
   return organize(asset,cached).finally(()=>taste.indexed(asset));
 }
@@ -232,7 +235,7 @@ function applyFilter(){
   if(!active||!currentPart)return;
   const a=active,scope=finalFormat(a).scope;
   if(a.formatScoring&&a.formatScoring.scope!==scope)a.formatScoring.cancel();
-  if(a.indexDone&&!organizing&&!a.finalScoring&&a.finalAssessment?.scope!==scope){
+  if(a.indexDone&&!a.indexError&&!organizing&&!a.finalScoring&&a.finalAssessment?.scope!==scope){
     finishAesthetics(a,a.controller.signal).then(()=>{
       if(a===active){recognitionState(a,a.missing||[]);refreshOverview(a);}
     }).catch(error=>{if(!a.controller.signal.aborted)console.warn("画幅精评未完成",error);});
@@ -327,7 +330,7 @@ function syncPartMenu(a){
 }
 function refreshOverview(a){
   if(a!==active||!currentPart?.whole)return;
-  if(document.querySelector("dialog[open]")){a.dirty=true;return;}
+  if(document.hidden||document.querySelector("dialog[open]")){a.dirty=true;return;}
   a.dirty=false;$("develop-preview").hidden=true;
   const {ratio}=formatFor(),scope=finalFormat(a).scope;
   const finalReady=a.finalAssessment?.version===finalQueueVersion&&a.finalAssessment.scope===scope?finalModelVersion:false;
@@ -339,11 +342,17 @@ function refreshOverview(a){
   gallery.render({options,ratio,mode:"auto",topic,thumbs:[],overview:true,scope:"whole/"+(automaticFraming()?"auto":ratio.key)+"/"+topic,platform:destination.name,title:a.name});
   $("waiting-prints").hidden=!!options.length||!!finished||!!a.indexError||gallery.hasKept;
   $("status-line").classList.toggle("summarized",options.length>0);
-  $("status").textContent=options.length||gallery.hasKept?"":finished?"这个画幅和题材下暂无初选照片。可切换题材或自行添加片段。":"正在从原片整理可选照片…";
+  if(a.indexError){status(a.indexError.message||"全片整理未完成。",true);return;}
+  $("status").textContent=options.length||gallery.hasKept?"":a.preparingScan?"两套模型权重就绪后将自动扫描原片。":finished?"这个画幅和题材下暂无初选照片。可切换题材或自行添加片段。":"正在从原片整理可选照片…";
 }
 function queuePaint(a){
+  if(document.hidden){a.dirty=true;return;}
   if(a.paintTimer)return;
-  a.paintTimer=setTimeout(()=>{a.paintTimer=null;if(a!==active)return;showChapters();refreshOverview(a);},650);
+  a.paintTimer=setTimeout(()=>{
+    a.paintTimer=null;if(a!==active)return;
+    if(document.hidden){a.dirty=true;return;}
+    showChapters();refreshOverview(a);
+  },650);
 }
 function indexMessage(a,text,done,total){
   if(a!==active)return;
@@ -470,11 +479,14 @@ async function organize(a,cached){
       if(scored)indexMessage(a,"已恢复本机索引 · "+cached.sampled+" 处画面");
       refreshOverview(a);return;
     }
-    a.weightWait="正在准备选片，进入照片精评时继续下载";renderModelDownload();
+    a.preparingScan=true;renderModelDownload();refreshOverview(a);
     $("index-progress").hidden=true;
-    const models=await overviewModels();signal.throwIfAborted();
+    const [models]=await Promise.all([overviewModels(),prepareScanWeights()]);
+    signal.throwIfAborted();
     if(models.missing.includes("旅行选片"))throw Error("选片模型加载未完成，请重试。");
     if(models.missing.length)a.pendingRecognition=[];
+    a.preparingScan=false;renderModelDownload();refreshOverview(a);
+    indexMessage(a,"正在准备扫描原片");
     // Compile the first WebGL inference before opening the long-running video decoder.
     // A cold GPU can otherwise stall native media events during the segment scan.
     const warm={coverTime:Math.min(.5,a.duration/2),results:{}};
@@ -497,9 +509,11 @@ async function organize(a,cached){
       // Store rejections so that a failed inference cannot become an unhandled event while decoding continues.
       working.then(()=>{working=null;if(pending.length||alternates.length)pump();},err=>{a.indexError=err;working=null;});
     }
-    a.weightWait="正在扫描原片，进入照片精评时继续下载";renderModelDownload();
-    indexMessage(a,"正在扫描原片",0,1);
-    const found=await discoverSegments(a,signal,(i,n)=>indexMessage(a,"扫描 "+Math.round(100*i/n)+"% · 已辨认 "+done+" 段",i,n),batch=>{
+    indexMessage(a,"扫描 0%",0,1);
+    const found=await discoverSegments(a,signal,(i,n)=>{
+      const percent=i===n?100:Math.floor(100*i/n);
+      indexMessage(a,"扫描 "+percent+"% · 已检查 "+done+" 段",i,n);
+    },batch=>{
       if(a.indexError)throw a.indexError;
       pending.push(...batch);total+=batch.length;pump();return working;
     },batch=>{
@@ -510,7 +524,6 @@ async function organize(a,cached){
     while(working){await working;}
     if(a.indexError)throw a.indexError;
     signal.throwIfAborted();a.indexDone=true;a.sampled=found.sampled;
-    a.weightWait="正在整理候选照片，精评时继续下载";renderModelDownload();
     const discovered=listed(a).filter(p=>!p.manual&&!p.legacy);
     showChapters();refreshOverview(a);
     await finishAesthetics(a,signal);signal.throwIfAborted();
@@ -518,9 +531,11 @@ async function organize(a,cached){
     if(!models.missing.length&&!a.session)await rememberIndex(a.key,discovered,found.sampled,a.finalAssessment);
   }catch(e){
     if(!signal.aborted&&a===active){control.abort();a.indexDone=true;
-      indexMessage(a,"整理中断 · 已保留可用片段");$("index-progress").hidden=true;refreshOverview(a);status((a.indexError||e).message||"全片整理未完成。",true);}
+      a.indexError??=e;
+      indexMessage(a,a.preparingScan?"模型准备中断，尚未开始扫描":"整理中断 · 已保留可用片段");$("index-progress").hidden=true;
+      refreshOverview(a);status(a.indexError.message||"全片整理未完成。",true);}
   }finally{
-    delete a.weightWait;if(a===active)renderModelDownload();
+    a.preparingScan=false;if(a===active)renderModelDownload();
     if(organizing===control)organizing=null;
   }
 }
@@ -655,6 +670,11 @@ async function selectPart(a,part,rescan=false) {
       delete part.scans[scanMode];
       for(const cached of Object.values(part.results))releaseResult(cached);
       part.results={};
+    }
+    if(!part.scans[scanMode]){
+      status("正在准备选片模型…");
+      await prepareScanWeights();controller.signal.throwIfAborted();
+      status("正在比较片段内的相邻画面…");
     }
     const result=part.scans[scanMode]||await analyzePhotos(a,part,{signal:controller.signal,mode:scanMode,progress:message=>{
       if(scanning===controller)status(message);
@@ -954,7 +974,11 @@ function showIntake(){
 }
 showIntake();
 const initialProfile=taste.loadProfile().catch(()=>{});
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&active)taste.loadProfile().catch(()=>{});});
+document.addEventListener("visibilitychange",()=>{
+  if(document.hidden||!active)return;
+  if(active.dirty){showChapters();refreshOverview(active);}
+  taste.loadProfile().catch(()=>{});
+});
 initialProfile.then(()=>{
   if(!entrySession&&!importTicket&&(initial.get("view")==="calibrate"||initial.get("view")==="taste"&&!taste.model))taste.open();
 });

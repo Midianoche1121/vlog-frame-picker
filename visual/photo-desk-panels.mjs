@@ -72,10 +72,14 @@ export function attachSheetHandle(dialog){
 let wipe=null;
 export async function coverImport(){
   const node=$("import-wipe");wipe?.cancel();node.hidden=true;
-  if(motion.matches||!node.animate)return;
+  if(document.hidden||motion.matches||!node.animate)return;
   node.hidden=false;
   wipe=node.animate([{transform:"translateX(-100%)"},{transform:"translateX(0)"}],{duration:205,easing:"cubic-bezier(.6,.04,.35,1)",fill:"both"});
-  await wipe.finished.catch(()=>{});
+  const entering=wipe;
+  const finishIfHidden=()=>{if(document.hidden&&entering.playState==="running")entering.finish();};
+  document.addEventListener("visibilitychange",finishIfHidden);
+  try{await entering.finished.catch(()=>{});}
+  finally{document.removeEventListener("visibilitychange",finishIfHidden);}
 }
 export function uncoverImport(){
   const node=$("import-wipe");if(node.hidden)return;

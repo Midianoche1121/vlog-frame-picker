@@ -1,8 +1,9 @@
 import {openVideo,releaseVideo,seekVideo} from "./video-io.mjs";
+import {openIndexedReader,openWorkerReader,posterEdge,sampleInterval,sampleTimes} from "./segment-index-reader.mjs";
+import {yieldProcessing} from "./scan-scheduling.mjs";
 import {focusReader} from "./photo-quality.mjs?edition=102";
 
 const clamp=(value,low,high)=>Math.min(high,Math.max(low,value));
-const posterEdge=448;
 
 function canvasOf(width,height){
   const canvas=document.createElement("canvas");canvas.width=width;canvas.height=height;
@@ -123,25 +124,8 @@ function repeated(a,b){
   return night<.15&&(spatial<.043&&hist<.145 || spatial<.067&&hist<.070);
 }
 
-const interval=duration=>duration>240?2.5:clamp(duration/70,1.0,2.5);
 
 export {describe as describeSample,change as differentSample,repeated as repeatedSample};
-
-async function schedule(duration,keyAt,signal){
-  const step=interval(duration),last=Math.max(0,duration-.06),times=[Math.min(.06,last)];
-  let cursor=times[0];
-  while(cursor+step<last-.01){
-    signal.throwIfAborted();
-    const limit=cursor+step;
-    // An indexed key frame allows the decoder to skip the preceding GOP entirely.
-    // Long GOPs and unindexed formats keep the same upper bound on sample spacing.
-    const key=keyAt?await keyAt(limit+.018):NaN;
-    cursor=Number.isFinite(key)&&key>cursor+.68*step&&key<=limit+.025?key:limit;
-    times.push(cursor);
-  }
-  if(last-cursor>step*.37)times.push(last);
-  return times;
-}
 
 function makeInspector(asset){
   const w=asset.width||320,h=asset.height||180;
@@ -162,13 +146,13 @@ function makeInspector(asset){
   };
 }
 
-async function nativeReader(asset){
-  const video=await openVideo(asset.url);
+async function nativeReader(asset,signal){
+  const video=await openVideo(asset.url,{signal});
   return {
     async read(times,inspect,signal){
       const rows=[];
       for(const t of times){
-        signal.throwIfAborted();await seekVideo(video,t);signal.throwIfAborted();
+        signal.throwIfAborted();await seekVideo(video,t,signal);signal.throwIfAborted();
         rows.push(inspect(video,video.currentTime));
       }
       return rows;
@@ -177,38 +161,39 @@ async function nativeReader(asset){
   };
 }
 
-async function indexedReader(asset){
-  if(typeof VideoDecoder==="undefined")return null;
-  let input;
-  try{
-    const {Input,BlobSource,UrlSource,ALL_FORMATS,CanvasSink,EncodedPacketSink}=await import("./vendor/mediabunny-1.66.2.mjs");
-    input=new Input({formats:ALL_FORMATS,source:asset.blob?new BlobSource(asset.blob):new UrlSource(asset.url)});
-    const track=await input.getPrimaryVideoTrack();
-    if(!track || !await track.canDecode()){input.dispose();return null;}
-    const first=await track.getFirstTimestamp(),offset=first<0||first>=asset.duration?first:0;
-    const toTrack=t=>Math.max(first,t+offset);
-    const packets=new EncodedPacketSink(track);
-    const longest=Math.max(asset.width,asset.height);
-    const scale=Math.min(1,posterEdge/longest);
-    const sink=new CanvasSink(track,{width:Math.max(1,Math.round(asset.width*scale)),height:Math.max(1,Math.round(asset.height*scale)),fit:"contain",poolSize:1});
-    return {
-      async keyAt(t){
-        const key=await packets.getKeyPacket(toTrack(t),{metadataOnly:true});
-        return key?Math.max(0,key.timestamp-offset):NaN;
-      },
-      async read(times,inspect,signal){
-        const rows=[];let index=0;
-        for await(const frame of sink.canvasesAtTimestamps(times.map(toTrack))){
+async function scanSource(asset,signal,useWorker=true){
+  const readers=[()=>openIndexedReader(asset),()=>nativeReader(asset,signal)];
+  if(useWorker)readers.unshift(()=>openWorkerReader(asset,signal));
+  const inspect=makeInspector(asset);
+  let reader,next=0;
+  async function advance(){
+    reader?.close();reader=null;
+    while(!reader&&next<readers.length){
+      signal.throwIfAborted();
+      reader=await readers[next++]();
+    }
+    if(signal.aborted){reader?.close();signal.throwIfAborted();}
+  }
+  await advance();
+  return {
+    async times(){
+      try{return reader.times?await reader.times():await sampleTimes(asset.duration,reader.keyAt,signal);}
+      catch{signal.throwIfAborted();return sampleTimes(asset.duration,null,signal);}
+    },
+    async read(times){
+      if(!times.length)return [];
+      for(;;){
+        signal.throwIfAborted();
+        try{return await reader.read(times,inspect,signal);}
+        catch(error){
           signal.throwIfAborted();
-          const seek=times[index++];
-          if(frame)rows.push({...inspect(frame.canvas,Math.max(0,frame.timestamp-offset)),seek,exact:true});
+          if(next===readers.length)throw error;
+          await advance();
         }
-        if(times.length&&!rows.length)throw Error("未能从视频轨道读取画面。");
-        return rows;
-      },
-      close(){input.dispose();}
-    };
-  }catch{input?.dispose();return null;}
+      }
+    },
+    close(){reader.close();}
+  };
 }
 
 function usefulFrames(rows){
@@ -276,24 +261,11 @@ export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>
   const duration=asset.duration;
   if(!Number.isFinite(duration)||duration<=0)throw Error("无法读取片长。");
   signal.throwIfAborted();
-  const inspect=makeInspector(asset);
-  let reader=await indexedReader(asset),native=!reader;
-  if(!reader)reader=await nativeReader(asset);
+  const reader=await scanSource(asset,signal);
   const parts=[],history=[],alternatesHistory=[],buckets=new Map();
   // Keep the sidebar compact and allow brief, distinct scenes into the candidate pool.
   const overviewWidth=clamp(Math.sqrt(duration)*.39,6,21);
   let run=[],stationary=true,start=0,previousCoarse=null,sampled=0,windows=0;
-  async function read(times){
-    if(!times.length)return [];
-    signal.throwIfAborted();
-    try{return await reader.read(times,inspect,signal);}
-    catch(error){
-      signal.throwIfAborted();
-      if(native)throw error;
-      reader.close();reader=await nativeReader(asset);native=true;
-      return reader.read(times,inspect,signal);
-    }
-  }
   function finishRun(end,pending){
     const choices=usefulFrames(run);
     if(choices.length){
@@ -376,22 +348,27 @@ export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>
     if(alternates.length)await onAlternates(alternates);
   }
   try{
-    let times;
-    try{times=await schedule(duration,reader.keyAt,signal);}
-    catch(error){signal.throwIfAborted();times=await schedule(duration,null,signal);}
-    const step=interval(duration);
+    const times=await reader.times(),step=sampleInterval(duration);
+    // Decode one window ahead while the previous batch is being recognized.
+    // Commit in source order and keep at most one recognition batch outstanding.
+    let reviewing=Promise.resolve(),reviewFailure;
+    async function reviewed(){
+      await reviewing;
+      if(reviewFailure)throw reviewFailure;
+      signal.throwIfAborted();
+    }
     let pos=0;
     while(pos<times.length){
       signal.throwIfAborted();
       const limit=windows++===0?7:16,stop=Math.min(times.length,pos+limit);
-      const coarse=await read(times.slice(pos,stop));
+      const coarse=await reader.read(times.slice(pos,stop));
       const neighbours=previousCoarse?[previousCoarse,...coarse]:coarse;
       const midtimes=[];
       for(let i=1;i<neighbours.length;i++){
         const a=neighbours[i-1],b=neighbours[i];
         if(b.time-a.time>1.35&&(change(a,b)||a.lowLightStructure||b.lowLightStructure))midtimes.push((a.time+b.time)/2);
       }
-      const finer=await read(midtimes);
+      const finer=await reader.read(midtimes);
       const extra=[];
       if(onAlternates&&step>=2&&neighbours.length>2){
         const changing=neighbours.map((row,i)=>i>0&&change(neighbours[i-1],row));
@@ -407,7 +384,7 @@ export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>
             targets.push({left,right,time:(left.time+right.time)/2});
           }
         }
-        const dense=await read(targets.map(target=>target.time));
+        const dense=await reader.read(targets.map(target=>target.time));
         sampled+=dense.length;
         // Only insert a newly observed visual subject. Extra samples of either
         // existing shot should not subdivide it or bias its primary thumbnail.
@@ -434,12 +411,13 @@ export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>
         else run.push(row);
       }
       if(stop===times.length&&run.length)finishRun(duration,pending);
-      await commit(pending,start,stop===times.length);pos=stop;
-      signal.throwIfAborted();
+      await reviewed();
+      reviewing=commit(pending,start,stop===times.length).catch(error=>{reviewFailure=error;});
+      pos=stop;
       progress(pos,times.length,{sampled,through:Math.min(duration,times[stop-1]+step/2)});
-      signal.throwIfAborted();
-      await new Promise(resolve=>setTimeout(resolve,0));
+      if(pos<times.length)await yieldProcessing();
     }
+    await reviewed();
     const lead=parts.reduce((best,p)=>!best||p.quality>best.quality?p:best,null);
     return {parts,lead,sampled,step};
   }finally{reader.close();}
@@ -449,15 +427,14 @@ export async function readCovers(asset,parts,update){
   const signal=asset.controller.signal;
   const missing=parts.filter(part=>!part.poster);
   if(!missing.length)return;
-  const video=await openVideo(asset.url),inspect=makeInspector(asset);
+  const reader=await scanSource(asset,signal,false);
   try{
     for(const part of missing){
       signal.throwIfAborted();
-      await seekVideo(video,part.coverTime??(part.start+part.end)/2);
+      const [row]=await reader.read([part.coverTime??(part.start+part.end)/2]);
       signal.throwIfAborted();
-      const row=inspect(video,video.currentTime);
-      if(row.poster)part.poster=row.poster;
+      if(row?.poster)part.poster=row.poster;
       update(part);
     }
-  }finally{releaseVideo(video);}
+  }finally{reader.close();}
 }
