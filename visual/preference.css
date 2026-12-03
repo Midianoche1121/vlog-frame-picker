@@ -1,0 +1,116 @@
+#taste-dialog { width:min(900px,calc(100vw - 32px)); padding:0; background:var(--sheet); color:var(--ink); max-height:92dvh; overflow:auto }
+.taste-sheet .dialog-head { position:static; align-items:center; padding:15px clamp(16px,3vw,30px); margin:0; border-bottom:1px solid var(--hair) }
+.taste-sheet .dialog-head form { flex-shrink:0; white-space:nowrap }
+#taste-film { margin:3px 0 0; font-size:.86rem }
+.taste-body { padding:clamp(16px,3vw,30px) }
+.taste-modes { display:flex; gap:4px; width:max-content; padding:3px; border-radius:9px; background:var(--track) }
+.taste-modes button { border:0; border-radius:6px; background:transparent; padding:5px 12px; color:var(--muted) }
+.taste-modes button[aria-pressed=true] { background:var(--sheet); color:var(--accent); box-shadow:0 1px 3px #23331f23 }
+.taste-prompt { display:flex; align-items:baseline; gap:12px; justify-content:space-between; margin:20px 0 8px }
+.taste-prompt h3 { font:normal clamp(20px,2.6vw,29px)/1.3 var(--serif); margin:0 }
+#taste-count { color:var(--muted); font:.85rem var(--mono); white-space:nowrap }
+#taste-progress { display:block; margin:0 0 13px; width:100%; height:3px; border:0; accent-color:var(--accent) }
+.taste-pair,.taste-sets { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:clamp(8px,2vw,22px) }
+.taste-pair button { display:grid; padding:0; overflow:hidden; gap:0; background:var(--paper); color:var(--ink); border-radius:9px; border:1px solid var(--hair); text-align:center }
+.taste-pair img { width:100%; height:auto; max-height:min(49dvh,460px); aspect-ratio:var(--taste-image-ratio,3/4); object-fit:contain; background:var(--mat); display:block }
+.taste-pair button span { padding:7px; font-weight:600 }
+.taste-pair button:hover:not(:disabled),.taste-pair button:focus-visible { border-color:var(--accent); background:var(--tint) }
+#taste-message,#taste-rank-state { color:var(--muted); font-size:.9rem; margin:12px 0 }
+#taste-message:empty { display:none }
+.photo-feedback { display:flex; flex-wrap:wrap; align-items:center; gap:6px 16px; flex-basis:100%; order:2; margin:6px 0 4px; padding-top:9px; border-top:1px solid var(--hair) }
+.vote-actions,.vote-result,.vote-reasons { display:flex; flex-wrap:wrap; align-items:center; gap:5px }
+.vote-result { margin-inline-start:auto }
+.vote-reasons { flex-basis:100%; color:var(--muted); font-size:.76rem }
+.photo-feedback button { min-height:32px; padding:4px 10px; font-size:.83rem; background:transparent; border-color:var(--hair) }
+.photo-feedback button[aria-pressed=true] { color:var(--accent); background:var(--tint); border-color:var(--accent) }
+.photo-feedback [data-undo],.photo-feedback [data-view-personal] { color:var(--accent); border-color:transparent }
+.photo-feedback [data-view-personal] { font-weight:650; background:#edf1e8 }
+.vote-reasons button { border-radius:16px; font-size:.75rem; min-height:28px }
+.photo-feedback output:empty,.vote-result:not(:has(button:not([hidden]))):has(output:empty) { display:none }
+.photo-feedback output { margin-inline-start:4px; color:var(--muted); font-size:.8rem }
+.taste-controls,.taste-footer,.taste-footer>div { display:flex; flex-wrap:wrap; align-items:center; gap:8px }
+.taste-controls { justify-content:center; margin:14px 0 }
+.taste-footer { justify-content:space-between; margin-top:18px; padding-top:13px; border-top:1px solid var(--hair) }
+.taste-footer:not(:has(button:not([hidden]))) { display:none }
+.taste-footer button:not(.primary),.taste-controls button { background:var(--sheet) }
+.taste-saved { display:flex; align-items:center; gap:5px; color:var(--accent); font-size:.86rem; white-space:nowrap }
+.taste-saved::before { content:"✓"; font-weight:650 }
+.taste-set { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; gap:5px }
+.taste-set h4 { grid-column:1/-1; margin:2px 0 4px; font-weight:600 }
+.taste-set label { position:relative; display:block; cursor:pointer; min-width:0; background:var(--mat); border-radius:5px; overflow:hidden }
+.taste-set label:first-of-type { grid-column:1/-1 }
+.taste-set img { width:100%; height:min(14vh,120px); object-fit:contain; display:block }
+.taste-set label:first-of-type img { height:min(29vh,260px) }
+.taste-set input { position:absolute; right:5px; bottom:5px; width:21px; height:21px; accent-color:var(--accent) }
+.taste-set label:has(input:checked) { outline:2px solid var(--accent); outline-offset:-2px }
+@media(max-width:600px){
+  .vote-result { margin-inline-start:0 }
+  #taste-dialog { width:calc(100vw - 12px); max-width:100%; max-height:96dvh }
+  .taste-body { padding:14px }
+  .taste-pair img { max-height:52dvh }
+  .taste-footer { align-items:flex-start }
+  .taste-footer button,.taste-controls button { min-height:40px }
+  #album-tabs { flex-wrap:wrap }
+}
+@media(prefers-reduced-motion:reduce){.taste-pair button { transition:none }}
+
+.taste-pair-stage { display:grid; position:relative; isolation:isolate; overflow:hidden; padding:4px; margin:-4px }
+.taste-pair-stage > .taste-pair { grid-area:1/1; min-width:0 }
+.taste-ghost { z-index:1; pointer-events:none }
+.taste-pair button { position:relative }
+.taste-pair button:disabled { opacity:1 }
+.taste-pair button[data-chosen]::before {
+  content:""; position:absolute; inset:0; border:2px solid var(--sheet); border-radius:inherit;
+  box-shadow:inset 0 0 0 2px var(--accent); pointer-events:none
+}
+.taste-pair button[data-chosen]::after {
+  content:"✓"; position:absolute; inset:10px 10px auto auto; display:grid; place-items:center;
+  width:26px; height:26px; border:1px solid #ffffffca; border-radius:50%; background:var(--accent);
+  color:white; font:650 15px/1 var(--sans); box-shadow:0 2px 6px #192b2033; pointer-events:none
+}
+.recommend-tools { position:relative }
+#rank-receipt {
+  position:absolute; z-index:5; inset:calc(100% + 5px) auto auto 0; display:flex; align-items:center;
+  gap:7px; padding:6px 11px; background:var(--accent); border:1px solid #ffffff70; border-radius:18px;
+  color:white; box-shadow:0 3px 10px #23352424; font:550 .8rem/1.35 var(--sans); pointer-events:none
+}
+#rank-receipt::before { content:"✓" }
+#photo-preview[open] { align-items:start; padding-block:clamp(8px,5dvh,54px) }
+.viewer-sheet { --viewer-height:clamp(175px,56dvh,700px) }
+.viewer-sheet .photo-well { height:var(--viewer-height); grid-template:minmax(0,1fr)/minmax(0,1fr); padding:12px }
+.viewer-sheet .photo { width:min(100%,calc((var(--viewer-height) - 24px) * var(--frame-ratio,1))); max-height:100%; height:auto }
+.viewer-tools {
+  position:relative; display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center;
+  gap:0 10px; padding:10px 18px; background:var(--sheet); border-top:1px solid var(--hair)
+}
+.viewer-tools .photo-feedback { display:contents }
+.viewer-tools .vote-actions { grid-column:1; grid-row:1 }
+.viewer-edit { display:flex; grid-column:2; grid-row:1; gap:5px; justify-content:flex-end }
+.viewer-tools .vote-actions,.viewer-edit { align-items:center }
+.viewer-edit button,.viewer-tools .vote-actions button { min-height:37px; padding:5px 11px; font-size:.85rem; white-space:nowrap }
+.viewer-tools .vote-actions button { min-width:5.3em }
+.viewer-tools .vote-result,.viewer-tools .vote-reasons { grid-column:1/-1; justify-self:start; margin:7px 0 0 }
+.viewer-tools .vote-result { grid-row:2; border-radius:9px; gap:2px }
+.viewer-tools .vote-result[data-notice] { background:var(--tint); padding-inline:5px }
+.viewer-tools .vote-result output { color:var(--accent) }
+.viewer-tools .vote-reasons { grid-row:3 }
+.viewer-extras { border-top:1px solid var(--hair) }
+@media(max-width:600px) {
+  #photo-preview[open] { padding-block:6px }
+  .viewer-sheet { --viewer-height:clamp(165px,49dvh,465px) }
+  .viewer-tools { padding:8px 10px; column-gap:6px }
+  .viewer-edit button,.viewer-tools .vote-actions button { min-height:42px; padding:4px 7px }
+}
+@media(max-width:460px) {
+  .viewer-tools { grid-template-columns:1fr; row-gap:5px }
+  .viewer-edit { grid-column:1; grid-row:2; justify-self:start }
+  .viewer-tools .vote-result { grid-row:3 }
+  .viewer-tools .vote-reasons { grid-row:4 }
+}
+@media(prefers-reduced-motion:no-preference){
+  .taste-pair button[data-chosen]::after { animation:vote-check .13s var(--motion) both }
+  .viewer-entry .viewer-tools { animation:tools-in .16s var(--motion) .14s both }
+  .viewer-tools .vote-result[data-notice],#rank-receipt:not([hidden]) { animation:tools-in .14s var(--motion) both }
+  @keyframes vote-check { from{opacity:0;transform:scale(.8)} to{opacity:1;transform:scale(1)} }
+  @keyframes tools-in { from{opacity:0;transform:translateY(4px)} to{opacity:1;transform:none} }
+}

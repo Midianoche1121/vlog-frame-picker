@@ -1,0 +1,146 @@
+{
+  "release": {
+    "site_version": 83,
+    "published_on": "2026-12-03",
+    "site_source_commit": "ecfb635cd874fe494a040647b7d7b95adc2cbb19",
+    "runtime_assets_verified": 193
+  },
+  "protocol": {
+    "dataset": "Five previously reviewed edited travel Vlogs downloaded from video platforms.",
+    "unit": "First 25 actual crops per source and version in display order.",
+    "preferences": "Empty profile.",
+    "evaluation_run": "Restore the same sampling index; decode the source video and assess delivered crops in the browser.",
+    "display_evaluation": "Offline replay of the frozen display rule on the same exported first-25 JPEG crops. This step reuses the browser run's photo set and ranks.",
+    "quality_grades": [
+      "eligible",
+      "reserve",
+      "reject"
+    ],
+    "review": "Explicit user verdicts take precedence for matching crops. Remaining ratings use historical records or model-assisted image review.",
+    "reference_windows": 197,
+    "unseen_camera_originals": 0
+  },
+  "versions": {
+    "v81": {
+      "photos": 125,
+      "eligible": 90,
+      "reserve": 29,
+      "reject": 6,
+      "reference_windows_with_candidate": 168,
+      "reference_windows_in_first25": 50
+    },
+    "v82": {
+      "photos": 125,
+      "eligible": 90,
+      "reserve": 33,
+      "reject": 2,
+      "reference_windows_with_candidate": 167,
+      "reference_windows_in_first25": 40
+    },
+    "release": {
+      "photos": 125,
+      "eligible": 89,
+      "reserve": 36,
+      "reject": 0,
+      "reference_windows_with_candidate": 173,
+      "reference_windows_in_first25": 45
+    }
+  },
+  "release_recipe": "v86-meal-album",
+  "release_display": {
+    "specific_labels": 113,
+    "correct_specific_labels": 112,
+    "fallback_labels": 12,
+    "fallback_previously_correct": 9,
+    "fallback_previously_wrong": 3
+  },
+  "release_by_source": [
+    {
+      "source": "云南大理",
+      "photos": 25,
+      "eligible": 19,
+      "reserve": 6,
+      "reject": 0,
+      "specific_labels": 25,
+      "correct_specific_labels": 25,
+      "fallback_labels": 0,
+      "seconds_to_first6_restored_index": 8.1
+    },
+    {
+      "source": "首尔",
+      "photos": 25,
+      "eligible": 17,
+      "reserve": 8,
+      "reject": 0,
+      "specific_labels": 22,
+      "correct_specific_labels": 22,
+      "fallback_labels": 3,
+      "seconds_to_first6_restored_index": 7.9
+    },
+    {
+      "source": "南美",
+      "photos": 25,
+      "eligible": 19,
+      "reserve": 6,
+      "reject": 0,
+      "specific_labels": 20,
+      "correct_specific_labels": 20,
+      "fallback_labels": 5,
+      "seconds_to_first6_restored_index": 12.6
+    },
+    {
+      "source": "挪威",
+      "photos": 25,
+      "eligible": 22,
+      "reserve": 3,
+      "reject": 0,
+      "specific_labels": 25,
+      "correct_specific_labels": 24,
+      "fallback_labels": 0,
+      "seconds_to_first6_restored_index": 8.6
+    },
+    {
+      "source": "新西兰",
+      "photos": 25,
+      "eligible": 12,
+      "reserve": 13,
+      "reject": 0,
+      "specific_labels": 21,
+      "correct_specific_labels": 21,
+      "fallback_labels": 4,
+      "seconds_to_first6_restored_index": 8.2
+    }
+  ],
+  "separate_preference_replay": {
+    "source": "首尔",
+    "historical_feedback": 22,
+    "photos": 25,
+    "eligible": 11,
+    "reserve": 13,
+    "reject": 1
+  },
+  "scene_leave_one_video_out": {
+    "unit": "One labelled sample from a held-out source video. Each fold fits the scene head without that video's samples.",
+    "labels": ["自然风景", "城市（街道或建筑）", "其他（含室内）"],
+    "measure": "Pooled count of top coarse predictions matching any accepted label divided by the total number of labelled samples.",
+    "by_source": [
+      {"source": "旅行片 A", "samples": 1, "matching": 1},
+      {"source": "伊斯坦布尔", "samples": 69, "matching": 64},
+      {"source": "夏威夷", "samples": 211, "matching": 201},
+      {"source": "巴黎", "samples": 116, "matching": 96},
+      {"source": "挪威", "samples": 174, "matching": 170},
+      {"source": "新疆", "samples": 323, "matching": 307},
+      {"source": "新西兰", "samples": 99, "matching": 91},
+      {"source": "洛阳", "samples": 47, "matching": 22}
+    ]
+  },
+  "historical_first25": {
+    "versions": {"baseline": "previous", "stage": "mastered"},
+    "unit": "First 25 actual crops per video per version, with no preference history. Reject means unsuitable for the first recommendation. A wrong subject label is recorded separately.",
+    "by_source": [
+      {"source": "挪威", "baseline_photos": 25, "baseline_reject": 6, "stage_photos": 25, "stage_reject": 2},
+      {"source": "夏威夷", "baseline_photos": 25, "baseline_reject": 12, "stage_photos": 25, "stage_reject": 5},
+      {"source": "新疆", "baseline_photos": 25, "baseline_reject": 12, "stage_photos": 25, "stage_reject": 5}
+    ]
+  }
+}
