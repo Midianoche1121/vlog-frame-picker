@@ -1,0 +1,2 @@
+# Preserve the published bytes on Windows, macOS, and Linux.
+visual/** -text
