@@ -17,6 +17,7 @@ import {localPreferences,temporaryPreferences} from "./preference-store.mjs?edit
 import {attachChapterPreview,createRangeStrip} from "./photo-segment-controls.mjs?edition=101";
 import {attachAtlas,attachSheetHandle,coverImport,uncoverImport,formatLabels,createFormatPreviews} from "./photo-desk-panels.mjs?edition=102";
 import {readGenreEdits,correctedPhoto,includeGenreEdits} from "./photo-edits.mjs?edition=102";
+import {modelDownloadProgress,observeModelDownloads} from "./model-download.mjs";
 
 const $ = id => document.getElementById(id);
 const stamp = value => sourceClock(value);
@@ -29,6 +30,56 @@ const initial=new URLSearchParams(location.search);
 const newSession=()=>({preferences:temporaryPreferences(),hintDismissed:false});
 const entrySession=initial.get("fresh")==="1"?newSession():null;
 let active,currentPart,organizing,scanning,developing,showing,overviewBookmark,mode="auto",topic="auto";
+observeModelDownloads(model=>{
+  if(active&&model?.phase==="failed")active.failedWeightModel=model.name;
+  if(active&&model?.phase==="ready"&&modelDownloadProgress().models.every(item=>item.phase==="ready")){
+    const asset=active;
+    asset.showWeightsReady=true;
+    setTimeout(()=>{asset.showWeightsReady=false;if(asset===active)renderModelDownload();},1800);
+  }
+  renderModelDownload();
+});
+
+function renderModelDownload(){
+  const panel=$("model-download");
+  if(!active){panel.hidden=true;return;}
+  const {models,loaded,total,percent}=modelDownloadProgress();
+  const names=phase=>models.filter(model=>model.phase===phase).map(model=>model.name).join("、");
+  const reading=names("downloading"),starting=names("preparing"),initializing=names("initializing");
+  const failed=models.find(model=>model.phase==="failed"&&model.name===active.failedWeightModel);
+  let mode="active",title,detail;
+  if(failed){
+    mode="error";title="视觉模型加载中断";
+    detail=failed.name==="照片精评"&&!$("retry-aesthetic").hidden
+      ? "可在片段索引中点击「重试照片精评」" : failed.name+"未能就绪，可重新导入视频再试";
+  }else if(reading){
+    title="正在下载视觉模型权重";detail="正在读取"+reading+"权重";
+  }else if(initializing){
+    title="正在初始化视觉模型";detail=initializing+"权重已读取";
+  }else if(starting){
+    title="正在准备视觉模型";detail="准备读取"+starting+"权重";
+  }else if(active.showWeightsReady){
+    title="视觉模型权重已就绪";detail="场景识别与照片精评均可使用";
+  }else if(active.weightWait&&models.some(model=>model.phase==="idle")){
+    if(models.every(model=>model.phase==="idle")){
+      title="正在准备视觉模型";detail="正在获取权重清单";
+    }else{
+      mode="waiting";title="视觉模型权重下载进度";detail=active.weightWait;
+    }
+  }else{
+    panel.hidden=true;return;
+  }
+  panel.dataset.mode=mode;
+  if($("weight-title").textContent!==title)$("weight-title").textContent=title;
+  $("weight-stage").textContent=detail;
+  $("weight-bytes").textContent=total
+    ? "已读取 "+(loaded/1e6).toFixed(1)+" / "+(total/1e6).toFixed(1)+" MB"
+    : loaded ? "已读取 "+(loaded/1e6).toFixed(1)+" MB" : "";
+  $("weight-percent").textContent=percent===null?"":percent+"%";
+  if(percent===null)$("weight-progress").removeAttribute("value");
+  else $("weight-progress").value=percent;
+  panel.hidden=false;
+}
 let destination=destinations.find(p=>p.id===initial.get("platform"))||destinations[0];
 const player=$("source-video"), dialog=$("origin");
 const closeChapterPreview=attachChapterPreview($("chapter-list"),$("chapter-peek"));
@@ -225,6 +276,7 @@ function newAsset(name,file,session) {
     for(const part of active.parts){for(const result of Object.values(part.results||{}))releaseResult(result);}
   }
   active={name,sample:null,session,blob:file,controller:new AbortController(),parts:[],formats:{},url:file?URL.createObjectURL(file):null};
+  renderModelDownload();
   document.querySelector(".asset-tools .fresh-exit").hidden=!session;
   gallery.reset(active);$("retry-aesthetic").hidden=true;$("index-state").hidden=true;$("retry-models").hidden=true;$("index-progress").value=0;$("index-progress").max=1;$("index-message").textContent="";$("chapters").removeAttribute("data-expanded");$("rail-toggle").textContent="展开";$("rail-toggle").setAttribute("aria-expanded","false");setMode("auto");
   active.initialChoice=-1;document.body.classList.add("has-film");previewPart(null);
@@ -418,7 +470,8 @@ async function organize(a,cached){
       if(scored)indexMessage(a,"已恢复本机索引 · "+cached.sampled+" 处画面");
       refreshOverview(a);return;
     }
-    indexMessage(a,"载入本机视觉模型…");$("index-progress").hidden=true;
+    a.weightWait="正在准备选片，进入照片精评时继续下载";renderModelDownload();
+    $("index-progress").hidden=true;
     const models=await overviewModels();signal.throwIfAborted();
     if(models.missing.includes("旅行选片"))throw Error("选片模型加载未完成，请重试。");
     if(models.missing.length)a.pendingRecognition=[];
@@ -444,6 +497,7 @@ async function organize(a,cached){
       // Store rejections so that a failed inference cannot become an unhandled event while decoding continues.
       working.then(()=>{working=null;if(pending.length||alternates.length)pump();},err=>{a.indexError=err;working=null;});
     }
+    a.weightWait="正在扫描原片，进入照片精评时继续下载";renderModelDownload();
     indexMessage(a,"正在扫描原片",0,1);
     const found=await discoverSegments(a,signal,(i,n)=>indexMessage(a,"扫描 "+Math.round(100*i/n)+"% · 已辨认 "+done+" 段",i,n),batch=>{
       if(a.indexError)throw a.indexError;
@@ -456,6 +510,7 @@ async function organize(a,cached){
     while(working){await working;}
     if(a.indexError)throw a.indexError;
     signal.throwIfAborted();a.indexDone=true;a.sampled=found.sampled;
+    a.weightWait="正在整理候选照片，精评时继续下载";renderModelDownload();
     const discovered=listed(a).filter(p=>!p.manual&&!p.legacy);
     showChapters();refreshOverview(a);
     await finishAesthetics(a,signal);signal.throwIfAborted();
@@ -464,7 +519,10 @@ async function organize(a,cached){
   }catch(e){
     if(!signal.aborted&&a===active){control.abort();a.indexDone=true;
       indexMessage(a,"整理中断 · 已保留可用片段");$("index-progress").hidden=true;refreshOverview(a);status((a.indexError||e).message||"全片整理未完成。",true);}
-  }finally{if(organizing===control)organizing=null;}
+  }finally{
+    delete a.weightWait;if(a===active)renderModelDownload();
+    if(organizing===control)organizing=null;
+  }
 }
 let importTicket=0,pendingChoice=null,reusePersonalPreference=false;
 function finishChoice(answer){
@@ -886,6 +944,7 @@ dropZone.addEventListener("drop",event=>{
 });
 function showIntake(){
   strip.hide();closeChapterPreview();
+  $("model-download").hidden=true;
   document.body.classList.remove("has-film");previewPart(null);
   $("fresh-intro").hidden=!entrySession;
   document.querySelector(".asset").hidden=true;

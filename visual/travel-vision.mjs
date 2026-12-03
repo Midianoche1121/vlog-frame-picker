@@ -1,22 +1,11 @@
 import {tensorRuntime} from "./model.mjs?edition=101";
+import {loadWeightModel} from "./model-download.mjs";
 let loading;
-const root=new URL("./vendor/travel-vision/",import.meta.url);
 export function loadTravelVision(){
- loading??=(async()=>{
-  const tf=await tensorRuntime();
-  const response=await fetch(new URL("weights.json",root));
-  if(!response.ok)throw Error("旅行画面模型读取失败");
-  const spec=await response.json();
+ loading??=loadWeightModel("scene",async(spec,readWeights)=>{
   if(spec.version!==1||spec.size!==768)throw Error("旅行画面模型版本不匹配");
-  const parts=[];
-  for(let i=0;i<spec.shards.length;i+=4){
-   parts.push(...await Promise.all(spec.shards.slice(i,i+4).map(async s=>{
-    const r=await fetch(new URL(s.name,root));if(!r.ok)throw Error("旅行画面模型文件缺失");
-    const b=await r.arrayBuffer();if(b.byteLength!==s.bytes)throw Error("旅行画面模型文件不完整");return b;
-   })));
-  }
-  const all=new Uint8Array(spec.bytes);let at=0;
-  for(const p of parts){all.set(new Uint8Array(p),at);at+=p.byteLength;}
+  const tf=await tensorRuntime();
+  const all=await readWeights();
   const weights={};
   for(const [name,s] of Object.entries(spec.weights)){
    const n=s.shape.reduce((a,b)=>a*b,1);let values;
@@ -87,6 +76,6 @@ export function loadTravelVision(){
   return {spec,backend:tf.getBackend(),encode(inputs,options){
    const run=busy.then(()=>inference(inputs,options));busy=run.catch(()=>{});return run;
   }};
- })().catch(e=>{loading=null;throw e;});
+ }).catch(e=>{loading=null;throw e;});
  return loading;
 }

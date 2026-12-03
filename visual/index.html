@@ -11,8 +11,8 @@
   <link rel="stylesheet" href="./studio.css?edition=100">
   <link rel="stylesheet" href="./contact-sheet.css?edition=100">
   <link rel="stylesheet" href="./preference.css?edition=100">
-  <link rel="stylesheet" href="./desk.css?edition=100">
-  <script type="module" src="./photo-workspace.mjs?edition=102"></script>
+  <link rel="stylesheet" href="./desk.css?edition=103">
+  <script type="module" src="./photo-workspace.mjs?edition=103"></script>
   <script type="module" src="./print-gallery.mjs?edition=101"></script>
 </head>
 <body>
@@ -34,6 +34,11 @@
       <div id="asset-meta" class="spec-strip"><span><i class="screen-glyph" aria-hidden="true"></i><span class="sr-only">分辨率 </span><b id="asset-size"></b></span><span><i class="clock-glyph" aria-hidden="true"></i><span class="sr-only">时长 </span><b id="asset-duration"></b></span><span class="device-state"><i aria-hidden="true"></i>在本机处理</span></div>
     </div>
     <div class="asset-tools"><button id="range-open" type="button" hidden disabled aria-expanded="false" aria-controls="range-panel">查看原片与范围</button><button id="import" type="button" hidden>更换视频</button><a class="fresh-exit" href="./" hidden>退出全新体验</a></div>
+  </section>
+  <section id="model-download" aria-labelledby="weight-title" hidden>
+    <div class="weight-heading"><h2 id="weight-title" aria-live="polite" aria-atomic="true">正在下载视觉模型权重</h2><span id="weight-percent" aria-hidden="true"></span></div>
+    <progress id="weight-progress" max="100" aria-label="两套视觉模型权重的总下载进度" aria-describedby="weight-stage weight-bytes"></progress>
+    <div class="weight-caption"><span id="weight-stage"></span><span id="weight-bytes"></span></div>
   </section>
   <p id="source-error" role="alert" hidden></p>
   <section id="intake" aria-labelledby="intake-title">

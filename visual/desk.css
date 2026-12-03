@@ -16,6 +16,32 @@
 .archive-print[data-depth="1"] { transform:translate(3.7%,3.6%) rotate(3.6deg) scale(.993) }
 .archive-print[data-depth="2"] { transform:translate(-3.4%,-1.6%) rotate(-5.7deg) scale(.987) }
 #import-wipe { position:fixed; z-index:100; inset:0; background:#f5f3eb; pointer-events:none }
+#model-download {
+  --weight-track:#516657; --weight-fill:#c8e995; --weight-caption:#e1e9dc;
+  display:grid; gap:10px; margin:14px 0 4px; padding:clamp(16px,2vw,23px); border-radius:13px;
+  background:#294633; color:#fffefa;
+}
+.importing #model-download { display:none }
+#model-download[data-mode="waiting"] {
+  --weight-track:#c7d2c2; --weight-fill:#52724e; --weight-caption:#425643;
+  background:#e8eee3; color:#293e2c;
+}
+#model-download[data-mode="error"] {
+  --weight-track:#875f51; --weight-fill:#f2c68e; --weight-caption:#f5e5d6;
+  background:#603d32;
+}
+.weight-heading,.weight-caption { display:flex; align-items:baseline; flex-wrap:wrap; column-gap:14px; row-gap:2px }
+#weight-title { color:inherit; font:650 clamp(18px,1.6vw,23px)/1.35 var(--sans) }
+#weight-percent { color:inherit; font:650 clamp(21px,1.8vw,27px)/1.2 var(--mono); font-variant-numeric:tabular-nums }
+.weight-caption { justify-content:space-between; color:var(--weight-caption); font-size:.88rem }
+#weight-bytes { font-variant-numeric:tabular-nums; white-space:nowrap }
+#weight-progress {
+  display:block; width:100%; height:8px; border:0; border-radius:8px; overflow:hidden;
+  appearance:none; background:var(--weight-track); color:var(--weight-fill); accent-color:var(--weight-fill);
+}
+#weight-progress::-webkit-progress-bar { background:var(--weight-track); border-radius:8px }
+#weight-progress::-webkit-progress-value { background:var(--weight-fill); border-radius:8px }
+#weight-progress::-moz-progress-bar { background:var(--weight-fill); border-radius:8px }
 #waiting-prints { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr)); gap:clamp(13px,1.35vw,24px) }
 #waiting-prints i { display:block; aspect-ratio:var(--placeholder-aspect,3/4); border:1px solid #dfe1d6; border-radius:6px; background:linear-gradient(152deg,#f1f1ea,#e4e6dc) }
 .album-row .thumb-frame:not([data-loaded]) { background:linear-gradient(128deg,#e9ebe2,#f6f5ef 49%,#e6e8dd) }

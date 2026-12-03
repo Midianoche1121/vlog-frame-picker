@@ -1,19 +1,17 @@
 import {tensorRuntime} from './model.mjs?edition=101';
+import {loadWeightModel} from './model-download.mjs';
 import {travelPixels} from './travel-resize.mjs';
 const asset=name=>new URL('./vendor/topiq-tf/'+name,import.meta.url);
 const shapes=[[512,384],[384,512],[384,384],[672,384],[384,672]];
 const plans=new Map();
 let weights;
-async function read(name,json=false){
-  const r=await fetch(asset(name));if(!r.ok)throw Error('美学权重不可用 '+name);
-  return json?r.json():r.arrayBuffer();
+async function readPlan(name){
+  const r=await fetch(asset(name));if(!r.ok)throw Error('美学运算文件不可用 '+name);
+  return r.json();
 }
-async function init(){
-  const [tf,spec]=await Promise.all([tensorRuntime(),read('weights.json',true)]);
-  const buf=new Uint8Array(spec.size);let index=0,offset=0;
-  const jobs=spec.parts.map(([name,size])=>{const at=offset;offset+=size;return {name,size,at};});
-  async function next(){while(index<jobs.length){const j=jobs[index++];const bytes=new Uint8Array(await read(j.name));if(bytes.length!==j.size)throw Error('美学权重分片不完整');buf.set(bytes,j.at);}}
-  await Promise.all([next(),next(),next()]);
+async function init(spec,readWeights){
+  const tf=await tensorRuntime();
+  const buf=await readWeights();
   const hash=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',buf)),b=>b.toString(16).padStart(2,'0')).join('');
   if(hash!==spec.sha256)throw Error('美学模型校验失败');
   const values=spec.weights.map(s=>{
@@ -28,7 +26,7 @@ async function init(){
   return {tf,values};
 }
 function compiled(key){
-  if(!plans.has(key))plans.set(key,read(key+'.json',true).then(({ops})=>{
+  if(!plans.has(key))plans.set(key,readPlan(key+'.json').then(({ops})=>{
     const uses={};
     for(const [, , inputs] of ops)for(const k of inputs){if(k&&!k.startsWith('w'))uses[k]=(uses[k]||0)+1;}
     return {ops,uses};
@@ -79,7 +77,7 @@ function execute(tf,op,v,a){
   }
 }
 export async function predictTOPIQ(image){
-  const {tf,values}=await(weights??=init().catch(e=>{weights=null;throw e;}));
+  const {tf,values}=await(weights??=loadWeightModel("aesthetic",init).catch(e=>{weights=null;throw e;}));
   const sw=image.videoWidth||image.naturalWidth||image.width,sh=image.videoHeight||image.naturalHeight||image.height;
   const [w,h]=shapes.reduce((best,cur)=>Math.abs(Math.log(cur[0]/cur[1]*sh/sw))<Math.abs(Math.log(best[0]/best[1]*sh/sw))?cur:best);
   const {ops,uses}=await compiled(w+'x'+h),left={...uses},live=new Map();
