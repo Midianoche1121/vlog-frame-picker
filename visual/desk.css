@@ -102,7 +102,14 @@
 
 .mini-window { position:relative; display:block; flex:none; width:100%; aspect-ratio:var(--mini-ratio,1); overflow:hidden; border-radius:4px; background:var(--mat) }
 .mini-window img { display:block; width:100%; height:100%; object-fit:contain }
-#basket-bar { bottom:max(12px,env(safe-area-inset-bottom)) }
+#basket-bar {
+  position:static;
+  flex-wrap:wrap;
+  padding:12px 0 max(12px,env(safe-area-inset-bottom));
+  border-top:1px solid var(--hair);
+}
+#basket-bar:has(> #select-all[hidden]):has(> #basket-actions[hidden]) { display:none }
+#basket-bar #select-all { background:var(--sheet) }
 #basket-actions { gap:4px; padding:4px; border-radius:16px; background:var(--sheet); box-shadow:0 4px 22px #2337232b }
 #basket-open { padding:4px 10px 4px 5px; gap:9px; border:none; color:var(--accent); border-radius:12px; background:transparent; font-weight:650; font-size:.85rem }
 #basket-open::after { content:""; width:6px; height:6px; margin:2px 1px 0 3px; border:solid currentColor; border-width:1.4px 1.4px 0 0; transform:rotate(-45deg) }

@@ -3,7 +3,7 @@ export const sourceRoot=fileURLToPath(new URL("../visual/",import.meta.url));
 export const weightSlices=new Map();
 export const assetHashes={
   "contact-sheet.css": "9ec7cf3b2383ce655c839b0b7a83324d17a98e286e72a5377cefdef94f88729f",
-  "desk.css": "99f51af28e6522d61ecece3ac7db09c27fe29e3fc08ae8fac2731337a66fca0e",
+  "desk.css": "1a96fda873d798f1bca7496937bcd3aca1a49fd5db9835bb65f584577fdc6a95",
   "diagnostic-neighborhood.mjs": "b5f871bba5c80e10af1c041d29ff798525e33fc2a01c68ea62bf0674b0dc1ada",
   "diagnostic.mjs": "27a36b2383f28f3296775d47bdb0f765b85b69cf1d8628420c9d1a12fd740d1e",
   "display-subject.mjs": "b0e5114f586342def5daf83dfe3236eb72b909e0b7edb95b4f9f90eb0e1b0513",
