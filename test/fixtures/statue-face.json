@@ -1,0 +1,63 @@
+{
+ "genre": "portrait",
+ "portraitProof": {
+  "accepted": true,
+  "merit": 0.69,
+  "environmental": false,
+  "head": {
+   "x": 0.3694259534369825,
+   "y": 0.4656851859481859,
+   "w": 0.05346202024518932,
+   "h": 0.05773625088058191
+  },
+  "face": true,
+  "peers": 0,
+  "stable": true,
+  "closed": false,
+  "damaged": false,
+  "incidental": false,
+  "reason": "相邻画面中的人物稳定"
+ },
+ "editorial": {
+  "review": {
+   "semantics": {
+    "landscape": 0.04285899231728581,
+    "architecture": 0.07269127381087212,
+    "monument": 0.10956883699869288,
+    "sculpture": 0.07422277401942182,
+    "artifact": 0.030202899048945853,
+    "livingPerson": 0.06333865203629355,
+    "humanScene": 0.056775539031000216,
+    "food": 0.035162598452289306,
+    "animal": 0.06516014866967229,
+    "plant": 0.01927419392836821,
+    "ordinaryObject": 0.039032653619127056,
+    "museumDisplay": 0.04568794315143358,
+    "historicEnvironment": 0.08762966125077712,
+    "competingTourists": 0.11305440647136815,
+    "incidentalVisitors": 0.09484256472766361
+   }
+  }
+ },
+ "sourceEditorial": {
+  "review": {
+   "semantics": {
+    "landscape": 0.03294615320738806,
+    "architecture": 0.06501582778823202,
+    "monument": 0.07856311554397491,
+    "sculpture": 0.05045545357081649,
+    "artifact": 0.024449249728524296,
+    "livingPerson": 0.04643371987957163,
+    "humanScene": 0.05289743760361483,
+    "food": 0.019535826693251292,
+    "animal": 0.05480404346164254,
+    "plant": 0.00842356381714799,
+    "ordinaryObject": 0.03134725558466641,
+    "museumDisplay": 0.03407690706985716,
+    "historicEnvironment": 0.06928761474722206,
+    "competingTourists": 0.09184751064397745,
+    "incidentalVisitors": 0.08473170898073465
+   }
+  }
+ }
+}

@@ -1,0 +1,27 @@
+帧致 · 餐食识别
+
+骨干及通用菜品类别来自 Ross Wightman 的 timm MobileNetV4-Conv-Small，使用 ImageNet-1k 预训练权重 mobilenetv4_conv_small.e2400_r224_in1k。发布方指定 Apache License 2.0。MobileNetV4 架构见 Qin et al., MobileNetV4 — Universal Models for the Mobile Ecosystem, ECCV 2024。
+https://huggingface.co/timm/mobilenetv4_conv_small.e2400_r224_in1k
+https://github.com/huggingface/pytorch-image-models
+原始 model.safetensors SHA-256 为 7a7102ec18f62bbfb555b6fe829bbb5af749516b84174926c29ffdfdfc03aec4。
+
+帧致使用折合批归一化及按输出通道 INT8 量化的卷积和投影权重，并将推理图转换为 TensorFlow.js 运算。另行拟合旅行画面的餐食存在分类头。原始分类器的 41 个可食类别辅助判断，菜单、餐盘、杯子、饮料和干草不参与这 41 项。完整 Apache License 2.0 见 LICENSE-food.txt。
+
+显式分类标签来自 Open Images 的目标区域和用户提供的本地旅行 Vlog。Open Images 的标注采用 CC BY 4.0，照片按本机原始发布元数据筛选 CC BY 2.0。对源图片设置不同大小的局部框并制作餐食标签。本次拟合或校准涉及的每张 Open Images 原图及作者列于 food-openimages-attribution.txt。公开网址提供网络权重与运行代码，Vlog、Open Images 原照片、评测图片均不在此发布包内。
+Kuznetsova et al., The Open Images Dataset V4, IJCV 2020.
+https://storage.googleapis.com/openimages/web/index.html
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/licenses/by/2.0/
+
+场景识别
+场景分类与旅行题材复核共用 Google SigLIP 2 Base 图像编码器。帧致训练的旅行场景头组合了图文相似度、光照和旅行题材特征，用于区分自然风景、街道、建筑和室内等场景，并提供夜景、临水建筑及用餐环境信号。
+图像编码器、权重出处和 Apache 2.0 许可见 ../travel-vision/NOTICE.txt 与 ../travel-vision/LICENSE.txt。
+https://huggingface.co/google/siglip2-base-patch16-224
+
+可选浏览器 CPU 加速
+wasm/ 分发 Google LLC 发布的 @tensorflow/tfjs-backend-wasm 4.22.0（Apache-2.0），版本与本站 TensorFlow.js 一致。启用时使用同源的单线程 SIMD 或基础 WASM 后端。
+https://www.npmjs.com/package/@tensorflow/tfjs-backend-wasm/v/4.22.0
+https://github.com/tensorflow/tfjs/tree/tfjs-v4.22.0/tfjs-backend-wasm
+许可全文见 LICENSE-food.txt。
+
+浏览器只读取本站模型与待选视频画面。场景分数和餐食焦点属于模型预测；餐食热区是分类响应集中的区域，不能据此推断完整物体外轮廓。

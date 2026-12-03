@@ -1,0 +1,19 @@
+帧致 ｜ TOPIQ 旅行照片评分
+
+TOPIQ — original model and authors
+Chaofeng Chen, Jiadi Mo and collaborators. TOPIQ, Top-down Approach from Semantics to Distortions for Image Quality Assessment.
+Original code: https://github.com/chaofengc/IQA-PyTorch
+Original artifact: https://huggingface.co/chaofengc/IQA-PyTorch-Weights/blob/main/cfanet_iaa_ava_res50-3cd62bb3.pth
+Original SHA-256: 3cd62bb33f9933ed7c6e3d5e79129e81c898eba78b7a2af516a0b0b974616975
+
+The upstream model-weight repository designates Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International.
+This distribution of the adapted TOPIQ weights and TOPIQ-derived scoring head uses the same license.
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+Full text: CC-BY-NC-SA-4.0.txt
+Upstream software notices accompany the model in LICENSE.txt and LICENSE-S-Lab.txt.
+
+Modifications in 帧致: fixed-ratio graph export, channel-quantized weights, browser WebGL inference, multiscale feature readout, and a travel score head trained on separate source videos.
+The separately named fast scorer uses features from SigLIP 2 and MobileNetV4. The full TOPIQ network is executed only on the requested final-quality path.
+此处署名用于记录模型来源。衍生权重按同一非商业性许可共享。
+
+Travel publication head: the adapted TOPIQ multi-scale activations feed a further crop-level score supervised by reviewed travel stills. The head is included under the same CC BY-NC-SA 4.0 terms as the adapted weights.

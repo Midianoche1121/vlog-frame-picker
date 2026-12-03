@@ -1,0 +1,16 @@
+帧致 · 餐食识别
+
+骨干及通用菜品类别来自 Ross Wightman 的 timm MobileNetV4-Conv-Small，使用 ImageNet-1k 预训练权重 mobilenetv4_conv_small.e2400_r224_in1k。发布方指定 Apache License 2.0。MobileNetV4 架构见 Qin et al., MobileNetV4 — Universal Models for the Mobile Ecosystem, ECCV 2024。
+https://huggingface.co/timm/mobilenetv4_conv_small.e2400_r224_in1k
+https://github.com/huggingface/pytorch-image-models
+原始 model.safetensors SHA-256 为 7a7102ec18f62bbfb555b6fe829bbb5af749516b84174926c29ffdfdfc03aec4。
+
+帧致使用折合批归一化及按输出通道 INT8 量化的卷积和投影权重，并将推理图转换为 TensorFlow.js 运算。另行拟合旅行画面的餐食存在分类头。原始分类器的 41 个可食类别辅助判断，菜单、餐盘、杯子、饮料和干草不参与这 41 项。完整 Apache License 2.0 见 LICENSE-food.txt。
+
+显式分类标签来自 Open Images 的目标区域和用户提供的本地旅行 Vlog。Open Images 的标注采用 CC BY 4.0，照片按本机原始发布元数据筛选 CC BY 2.0。对源图片设置不同大小的局部框并制作餐食标签。本次拟合或校准涉及的每张 Open Images 原图及作者列于 food-openimages-attribution.txt。公开网址提供网络权重与运行代码，Vlog、Open Images 原照片、评测图片均不在此发布包内。
+Kuznetsova et al., The Open Images Dataset V4, IJCV 2020.
+https://storage.googleapis.com/openimages/web/index.html
+https://creativecommons.org/licenses/by/4.0/
+https://creativecommons.org/licenses/by/2.0/
+
+候选裁图复核使用本站 SigLIP 2 图像编码器、食物及易混主体的文本向量和线性分类头。网页只在实际裁图得到 V4 餐食证据时使用该项复核。图像和文本编码器来源见 ../travel-vision/NOTICE.txt。

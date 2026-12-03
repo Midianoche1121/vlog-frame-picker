@@ -1,0 +1,7 @@
+SigLIP 2 Base image encoder
+Source: https://huggingface.co/google/siglip2-base-patch16-224
+Publisher: Google
+License: Apache License 2.0 (see LICENSE.txt).
+Modifications: vision tower extracted, row-wise int8 quantization, browser tensor implementation.
+The local experimental adapter is not included in this browser candidate.
+Selection heads were trained separately for this application.

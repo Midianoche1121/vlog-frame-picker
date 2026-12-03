@@ -1,0 +1,60 @@
+{
+ "genre": "documentary",
+ "portraitProof": null,
+ "editorial": {
+  "topicCity": 0.2969797440189898,
+  "topicPortrait": 0.27696547637567004,
+  "topicDocumentary": 0.5915786290194552,
+  "landmarkIntent": 0.4211651449720781,
+  "review": {
+   "city": 0.7667192220687866,
+   "portrait": 0.018454870209097862,
+   "detail": 0.7511051297187805,
+   "semantics": {
+    "landscape": 0.01935142447933133,
+    "architecture": 0.052671423894128495,
+    "monument": 0.08035665250535062,
+    "sculpture": 0.060783870401541304,
+    "artifact": 0.020469561321299852,
+    "livingPerson": 0.04779768820486464,
+    "humanScene": 0.031108338259866593,
+    "food": 0.007272651250078827,
+    "animal": 0.0472383192620615,
+    "plant": 0.005536967800928577,
+    "ordinaryObject": 0.034530800739692655,
+    "museumDisplay": 0.04114374968633221,
+    "historicEnvironment": 0.052298371055941914,
+    "competingTourists": 0.07650864991241563,
+    "incidentalVisitors": 0.07163530152405977
+   }
+  }
+ },
+ "sourceEditorial": {
+  "topicCity": 0.6059004549539749,
+  "topicPortrait": 0.12901573361240629,
+  "topicDocumentary": 0.33554445827600776,
+  "landmarkIntent": 0.48989045492768357,
+  "review": {
+   "city": 0.8264183402061462,
+   "portrait": 0.015690896660089493,
+   "detail": 0.6898356080055237,
+   "semantics": {
+    "landscape": 0.011732378560699083,
+    "architecture": 0.036059191845754,
+    "monument": 0.06088796166275399,
+    "sculpture": 0.04332859944738088,
+    "artifact": 0.013614966324036165,
+    "livingPerson": 0.030704922269568842,
+    "humanScene": 0.021231692227488455,
+    "food": -0.00497722668135789,
+    "animal": 0.036693625706888305,
+    "plant": -0.011010377381875028,
+    "ordinaryObject": 0.026059086949062817,
+    "museumDisplay": 0.03147627464037678,
+    "historicEnvironment": 0.03341487313104885,
+    "competingTourists": 0.05931240188177043,
+    "incidentalVisitors": 0.05689308838059692
+   }
+  }
+ }
+}

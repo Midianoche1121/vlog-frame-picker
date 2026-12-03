@@ -1,0 +1,6 @@
+MediaPipe Face Mesh, standard TensorFlow.js graph, version 1.
+Publisher: MediaPipe / Google.
+License: Apache License, Version 2.0 (LICENSE.txt).
+Source: https://www.kaggle.com/models/mediapipe/face-landmarks-detection/TfJs/face-mesh/1
+Archive: https://www.kaggle.com/api/v1/models/mediapipe/face-landmarks-detection/tfJs/face-mesh/1/download
+The graph and weights are unmodified from this public release.

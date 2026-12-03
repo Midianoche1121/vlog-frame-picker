@@ -1,0 +1,72 @@
+{
+ "genre": "city",
+ "portraitProof": {
+  "accepted": true,
+  "merit": 0.61,
+  "environmental": false,
+  "head": null,
+  "face": false,
+  "peers": 0,
+  "stable": true,
+  "closed": false,
+  "damaged": false,
+  "incidental": false,
+  "reason": "相邻画面中的人物稳定"
+ },
+ "editorial": {
+  "topicCity": 0.9395056164057718,
+  "topicPortrait": 0.2234221227247776,
+  "topicDocumentary": 0.8067884479389696,
+  "landmarkIntent": 0.7032385895595973,
+  "review": {
+   "city": 0.624496340751648,
+   "portrait": 0.1550443470478058,
+   "detail": 0.03337349742650986,
+   "semantics": {
+    "landscape": 0.03140764628017821,
+    "architecture": 0.06004783364444766,
+    "monument": 0.06919890289747549,
+    "sculpture": 0.02172130996654284,
+    "artifact": 0.015196109792812364,
+    "livingPerson": 0.04526054278584085,
+    "humanScene": 0.05704750907643575,
+    "food": 0.002427726923885286,
+    "animal": 0.02846872808350758,
+    "plant": -4.06259066299576e-05,
+    "ordinaryObject": 0.02989116637273398,
+    "museumDisplay": 0.02217226889571785,
+    "historicEnvironment": 0.07231830830876948,
+    "competingTourists": 0.10006200149855873,
+    "incidentalVisitors": 0.09631366694729018
+   }
+  }
+ },
+ "sourceEditorial": {
+  "topicCity": 0.9395056164057718,
+  "topicPortrait": 0.2234221227247776,
+  "topicDocumentary": 0.8067884479389696,
+  "landmarkIntent": 0.7032385895595973,
+  "review": {
+   "city": 0.624496340751648,
+   "portrait": 0.1550443470478058,
+   "detail": 0.03337349742650986,
+   "semantics": {
+    "landscape": 0.03140764628017821,
+    "architecture": 0.06004783364444766,
+    "monument": 0.06919890289747549,
+    "sculpture": 0.02172130996654284,
+    "artifact": 0.015196109792812364,
+    "livingPerson": 0.04526054278584085,
+    "humanScene": 0.05704750907643575,
+    "food": 0.002427726923885286,
+    "animal": 0.02846872808350758,
+    "plant": -4.06259066299576e-05,
+    "ordinaryObject": 0.02989116637273398,
+    "museumDisplay": 0.02217226889571785,
+    "historicEnvironment": 0.07231830830876948,
+    "competingTourists": 0.10006200149855873,
+    "incidentalVisitors": 0.09631366694729018
+   }
+  }
+ }
+}

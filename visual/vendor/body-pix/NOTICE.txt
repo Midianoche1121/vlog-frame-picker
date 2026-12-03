@@ -1,0 +1,4 @@
+BodyPix MobileNetV1 0.50, output stride 16, quantized weights.
+Copyright Google LLC. Distributed under Apache License 2.0.
+https://github.com/tensorflow/tfjs-models/tree/master/body-pix
+https://storage.googleapis.com/tfjs-models/savedmodel/bodypix/mobilenet/quant1/050/model-stride16.json
