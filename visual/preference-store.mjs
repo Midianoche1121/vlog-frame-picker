@@ -1,21 +1,50 @@
 import {featureVersion} from "./preference-rank.mjs?edition=102";
 const dbName="frames-photo-preferences-1";
 let opening;
+function forgetConnection(connection){
+  if(opening===connection)opening=null;
+}
 function database(){
-  opening??=new Promise((resolve,reject)=>{
+  if(opening)return opening;
+  const connection=new Promise((resolve,reject)=>{
     const req=indexedDB.open(dbName,1);
     req.onupgradeneeded=()=>{
       for(const name of ["answers","decks","uses","evaluations"])req.result.createObjectStore(name,{keyPath:"id"});
     };
-    req.onsuccess=()=>{const db=req.result;db.onversionchange=()=>{db.close();opening=null;};resolve(db);};
+    req.onsuccess=()=>{
+      const db=req.result;
+      db.onclose=()=>forgetConnection(connection);
+      db.onversionchange=()=>{
+        forgetConnection(connection);
+        db.close();
+      };
+      resolve(db);
+    };
     req.onerror=()=>reject(Error("浏览器未允许保存盲选，请检查站点存储权限。"));
-  }).catch(err=>{opening=null;throw err;});
-  return opening;
+  });
+  opening=connection;
+  connection.catch(()=>forgetConnection(connection));
+  return connection;
+}
+async function withTransaction(stores, mode, work, retry=true){
+  const connection=database();
+  const db=await connection;
+  let tx;
+  try{
+    tx=db.transaction(stores,mode);
+  }catch(error){
+    if(error.name!=="InvalidStateError")throw error;
+    forgetConnection(connection);
+    db.close();
+    // No requests have run. It is safe to open a new connection and try once.
+    if(retry)return withTransaction(stores,mode,work,false);
+    throw new Error("暂时无法连接本机的选片记录，请点“重试”。",{cause:error});
+  }
+  return new Promise((resolve,reject)=>work(tx,resolve,reject));
 }
 export async function readTaste(store,id){
-  const db=await database();
-  return new Promise((ok,fail)=>{
-    const table=db.transaction(store).objectStore(store),r=id===undefined?table.getAll():table.get(id);
+  return withTransaction(store,"readonly",(tx,ok,fail)=>{
+    const table=tx.objectStore(store),r=id===undefined?table.getAll():table.get(id);
     r.onsuccess=()=>ok(r.result);r.onerror=()=>fail(r.error);
   });
 }
@@ -26,9 +55,8 @@ function extendDeck(id,previous,pairs){
   return {deck,changed:!previous||!!added.length};
 }
 export async function getDeck(id,pairs){
-  const db=await database();
-  return new Promise((ok,fail)=>{
-    const tx=db.transaction("decks","readwrite"),table=tx.objectStore("decks"),get=table.get(id);
+  return withTransaction("decks","readwrite",(tx,ok,fail)=>{
+    const table=tx.objectStore("decks"),get=table.get(id);
     let deck;
     get.onsuccess=()=>{
       const update=extendDeck(id,get.result,pairs);
@@ -38,9 +66,8 @@ export async function getDeck(id,pairs){
   });
 }
 export async function observerId(){
-  const db=await database();
-  return new Promise((ok,fail)=>{
-    const tx=db.transaction("decks","readwrite"),table=tx.objectStore("decks"),req=table.get("observer");
+  return withTransaction("decks","readwrite",(tx,ok,fail)=>{
+    const table=tx.objectStore("decks"),req=table.get("observer");
     let key;
     req.onsuccess=()=>{key=req.result?.key||crypto.randomUUID();if(!req.result)table.add({id:"observer",key});};
     tx.oncomplete=()=>ok(key);tx.onabort=()=>fail(tx.error);
@@ -54,9 +81,9 @@ function nextUse(film,kind,record,previous){
   return {id:film,kind,priorTest:!!(afterTest||previous?.priorTest)};
 }
 export async function saveJudgment(film,kind,record){
-  const db=await database(),table=kind==="train"?"answers":"evaluations";
-  return new Promise((ok,fail)=>{
-    const tx=db.transaction(["uses",table],"readwrite"),uses=tx.objectStore("uses");
+  const table=kind==="train"?"answers":"evaluations";
+  return withTransaction(["uses",table],"readwrite",(tx,ok,fail)=>{
+    const uses=tx.objectStore("uses");
     const lookup=uses.get(film);let reason;
     lookup.onsuccess=()=>{
       // A completed blind result records the model that was shown then. Explicit

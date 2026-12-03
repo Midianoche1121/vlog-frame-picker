@@ -239,13 +239,16 @@ export function createPreferenceStudio({getAsset,getFormat,onProfile,onApply,onC
   async function start(){
     if(!dialog.open)return;
     const a=getAsset(),signal=reset();
+    if(mode==="train"&&a&&!a.indexDone){
+      message("正在整理视频片段，完成后会自动准备这一轮对照照片。");
+      return;
+    }
     try{
       await loadProfile();signal.throwIfAborted();show("taste-export",answers.length>0);
       if(mode==="test"){await prepareExam(a,signal);return;}
       if(!a){message("导入视频后，可以比较同一画幅的两张照片。");show("taste-choose");return;}
       const film=filmId(a),use=await store.readTaste("uses",film);signal.throwIfAborted();
       if(use?.kind==="test"){message("这条影片已留作盲测。请选择另一条影片继续校准。");show("taste-choose");return;}
-      if(!a.indexDone){message("正在整理原片，完成后会自动准备这一轮。");return;}
       roundFormat=getFormat();
       const pairs=filmPairs(a,roundFormat.ratio,roundFormat.mode);
       const config=await store.getDeck(recordId(film,"verified63/"+roundFormat.ratio.key+"/"+roundFormat.mode),pairs);signal.throwIfAborted();
