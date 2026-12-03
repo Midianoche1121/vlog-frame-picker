@@ -1,0 +1,34 @@
+# Local tools and system files
+node_modules/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+.sites-runtime/
+.openai/
+.codex/
+__pycache__/
+*.log
+
+# Local review data, exports and original footage
+outputs/
+/local-data/
+/model-upgrade-eval/
+/evaluation-notes/
+/.downloads/
+*.mp4
+*.mov
+*.mkv
+*.webm
+*.m4v
+*.mts
+*.m2ts
+*.avi
+/examples/
+/docs/preview.png
+
+# The Pages build restores these shards from a versioned release.
+/visual/vendor/travel-vision/vision-*.bin
+/visual/vendor/topiq-tf/weights-*.bin
+/frame-picker-models-*.zip
