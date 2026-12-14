@@ -1,4 +1,5 @@
-import {loadTravelVision} from "./travel-vision.mjs";
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {loadTravelVision} from "./travel-vision.mjs?edition=109";
 let head;
 
 function loadHead(){
@@ -31,7 +32,7 @@ function semanticMargin(spec,vector){
 }
 
 function square(){
-  const canvas=document.createElement("canvas");canvas.width=canvas.height=224;
+  const canvas=surface();canvas.width=canvas.height=224;
   const ctx=canvas.getContext("2d",{alpha:false});ctx.imageSmoothingQuality="high";
   return [canvas,ctx];
 }

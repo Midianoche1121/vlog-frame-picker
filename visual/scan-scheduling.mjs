@@ -32,3 +32,15 @@ export function visibleTimeout(expire, milliseconds) {
   update();
   return clear;
 }
+
+// TF.js WebGL normally waits for readback with a timer. Browsers can stretch
+// every such poll to a second in a hidden tab. Read explicitly between model
+// steps there, keeping the normal non-blocking path when the page is visible.
+export async function readTensor(tensor,rows=false){
+  if(tensor==null)return undefined;
+  const sync=rows?"arraySync":"dataSync";
+  if((globalThis.document?.hidden||typeof globalThis.WorkerGlobalScope==="function")&&globalThis.tf?.getBackend?.()==="webgl"&&typeof tensor[sync]==="function"){
+    return tensor[sync]();
+  }
+  return rows?tensor.array():tensor.data();
+}

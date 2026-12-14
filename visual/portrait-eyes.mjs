@@ -1,4 +1,6 @@
-import {tensorRuntime} from "./model.mjs?edition=101";
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {readTensor} from "./scan-scheduling.mjs?edition=108";
+import {tensorRuntime} from "./model.mjs?edition=109";
 
 let modelPromise;
 function meshModel(){
@@ -19,14 +21,14 @@ export async function eyeState(image,detection,width,height,models){
   if(Math.hypot(dx,dy)<22||Math.abs(angle)>.50)return null;
   let net;
   try{net=await meshModel();}catch{models.eyeUnavailable=true;return null;}
-  const tf=globalThis.tf,canvas=document.createElement("canvas");canvas.width=canvas.height=192;
+  const tf=globalThis.tf,canvas=surface();canvas.width=canvas.height=192;
   const ctx=canvas.getContext("2d",{willReadFrequently:true}),scale=192/(Math.max(fw,fh)*1.5);
   ctx.fillStyle="#777";ctx.fillRect(0,0,192,192);ctx.translate(96,96);ctx.scale(scale,scale);ctx.rotate(-angle);
   ctx.translate(-(l+r)*sx/2,-(t+b)*sy/2);ctx.drawImage(image,0,0,w,h);
   let out;
   try{
     out=tf.tidy(()=>net.execute(tf.browser.fromPixels(canvas).toFloat().div(255).expandDims(),["output_faceflag","output_mesh"]));
-    const [[presence],v]=await Promise.all(out.map(o=>o.data()));
+    const [[presence],v]=await Promise.all(out.map(o=>readTensor(o)));
     const d=(i,j)=>Math.hypot(v[i*3]-v[j*3],v[i*3+1]-v[j*3+1]);
     const a=d(33,133),b=d(362,263),nose=(v[3]-v[99])/(v[263*3]-v[99]);
     if(presence<.90)return null;

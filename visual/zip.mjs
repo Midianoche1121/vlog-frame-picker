@@ -11,14 +11,15 @@ function crc32(bytes) {
 }
 
 // Store already compressed JPEGs and office document parts using UTF-8 entry names.
-export function zip(parts) {
+export function zipWriter() {
   const local = [];
   const central = [];
   let offset = 0;
   let centralSize = 0;
-  for (const [path, text] of parts) {
+  function add(path,text) {
     const name = encoder.encode(path);
     const data = text instanceof Uint8Array ? text : encoder.encode(text);
+    if(central.length>=65535||offset+data.length+centralSize+76+name.length*2>0xffffffff)throw Error("压缩包过大，请分批导出。");
     const checksum = crc32(data);
     const header = new Uint8Array(30 + name.length);
     const hv = new DataView(header.buffer);
@@ -44,23 +45,20 @@ export function zip(parts) {
     ev.setUint16(28, name.length, true);
     ev.setUint32(42, offset, true);
     entry.set(name, 46);
-    local.push(header, data);
+    local.push(header,new Blob([data]));
     central.push(entry);
     offset += header.length + data.length;
     centralSize += entry.length;
   }
-  const end = new Uint8Array(22);
-  const endView = new DataView(end.buffer);
-  endView.setUint32(0, 0x06054b50, true);
-  endView.setUint16(8, parts.length, true);
-  endView.setUint16(10, parts.length, true);
-  endView.setUint32(12, centralSize, true);
-  endView.setUint32(16, offset, true);
-  const bytes = new Uint8Array(offset + centralSize + end.length);
-  let cursor = 0;
-  for (const block of [...local, ...central, end]) {
-    bytes.set(block, cursor);
-    cursor += block.length;
+  function finish(){
+    const end = new Uint8Array(22);
+    const endView = new DataView(end.buffer);
+    endView.setUint32(0, 0x06054b50, true);
+    endView.setUint16(8, central.length, true);
+    endView.setUint16(10, central.length, true);
+    endView.setUint32(12, centralSize, true);
+    endView.setUint32(16, offset, true);
+    return new Blob([...local,...central,end],{type:"application/zip"});
   }
-  return bytes;
+  return {add,finish};
 }

@@ -1,6 +1,6 @@
 import {displaySubject} from "./display-subject.mjs?edition=102";
 import {loadReferences,supportedSubject,placeSubject} from "./subject-reference.mjs?edition=102";
-import {loadTravelVision} from "./travel-vision.mjs";
+import {loadTravelVision} from "./travel-vision.mjs?edition=109";
 let weights;
 function parameters(){
   weights??=fetch(new URL("./final-category-head.json",import.meta.url)).then(async response=>{

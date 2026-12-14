@@ -1,4 +1,5 @@
-import {tensorRuntime} from "./model.mjs?edition=101";
+import {readTensor} from "./scan-scheduling.mjs?edition=108";
+import {tensorRuntime} from "./model.mjs?edition=109";
 
 let loading;
 export function loadPersonMask(){
@@ -22,7 +23,7 @@ export async function personMask(image,model){
   const logits=tf.tidy(()=>model.execute(segmentationInput(tf,image),"float_segments").squeeze([0,3]));
   try{
     const [height,width]=logits.shape;
-    return {width,height,values:await logits.data()};
+    return {width,height,values:await readTensor(logits)};
   }finally{logits.dispose();}
 }
 
@@ -37,7 +38,7 @@ export async function hasHeadParts(image,model,body){
     return parts.argMax(3).less(2).logicalAnd(person.squeeze([3]).greater(.4)).squeeze([0]);
   });
   try{
-    const [height,width]=mask.shape,values=await mask.data();
+    const [height,width]=mask.shape,values=await readTensor(mask);
     const left=Math.max(0,Math.floor(body.x*width)),right=Math.min(width,(body.x+body.w)*width);
     const top=Math.max(0,Math.floor(body.y*height)),bottom=Math.min(height,(body.y+.48*body.h)*height);
     let count=0;

@@ -37,35 +37,71 @@ export function saveRanges(key,parts){
   catch{return false;}
 }
 const indexVersion="travel-vision-v86";
-let opening;
-function library(){
-  opening??=new Promise((resolve,reject)=>{
-    const req=indexedDB.open("frames-photo-index-3",1);
-    req.onupgradeneeded=()=>req.result.createObjectStore("films",{keyPath:"key"});
-    req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);
-  }).catch(error=>{opening=null;throw error;});
-  return opening;
+// The draft database has its own retention policy; the scan index is disposable.
+const connections=new Map();
+async function transaction(name,storeName,mode,request){
+  for(let attempt=0;attempt<2;attempt++){
+    let open=connections.get(name);
+    if(!open){
+      open=new Promise((resolve,reject)=>{
+        const req=indexedDB.open(name,1);
+        req.onupgradeneeded=()=>req.result.createObjectStore(storeName,{keyPath:"key"});
+        req.onsuccess=()=>{
+          const db=req.result;
+          const forget=()=>{if(connections.get(name)===open)connections.delete(name);};
+          db.onversionchange=()=>{forget();db.close();};db.onclose=forget;
+          resolve(db);
+        };
+        req.onerror=()=>reject(req.error);
+      });
+      connections.set(name,open);
+    }
+    let db;
+    try{
+      db=await open;
+      return await new Promise((resolve,reject)=>{
+        const tx=db.transaction(storeName,mode);
+        const result=request(tx.objectStore(storeName));
+        tx.oncomplete=()=>resolve(result?.result);
+        tx.onabort=tx.onerror=()=>reject(tx.error||Error("无法保存本机记录"));
+      });
+    }catch(error){
+      if(!db||error?.name==="InvalidStateError"){
+        if(connections.get(name)===open)connections.delete(name);
+        if(!attempt&&db)continue;
+      }
+      throw error;
+    }
+  }
 }
+const index=(mode,request)=>transaction("frames-photo-index-3","films",mode,request);
 export async function recallIndex(key){
   try{
-    const db=await library();
-    return await new Promise((resolve,reject)=>{
-      const r=db.transaction("films").objectStore("films").get(key);
-      r.onsuccess=()=>resolve(r.result?.version===indexVersion?r.result:null);r.onerror=()=>reject(r.error);
-    });
+    const row=await index("readonly",s=>s.get(key));
+    return row?.version===indexVersion?row:null;
   }catch{return null;}
 }
-export async function rememberIndex(key,parts,sampled,finalAssessment=null){
+export async function rememberIndex(key,parts,sampled,finalAssessment=null,checkpoint=null){
   try{
-    const db=await library();
-    await new Promise((resolve,reject)=>{
-      const tx=db.transaction("films","readwrite"),store=tx.objectStore("films");
-      const rows=parts.map(({chapter,name,start,end,coverTime,poster,quality,overview})=>({chapter,name,start,end,coverTime,poster,quality,overview}));
-      store.put({key,version:indexVersion,parts:rows,sampled,finalAssessment,at:Date.now()});
-      const times=[];const cursor=store.openCursor();
-      cursor.onsuccess=()=>{const item=cursor.result;if(item){times.push([item.key,item.value.at]);item.continue();}
-        else times.sort((a,b)=>b[1]-a[1]).slice(3).forEach(([old])=>store.delete(old));};
-      tx.oncomplete=resolve;tx.onerror=tx.onabort=()=>reject(tx.error);
+    const rows=parts.map(({chapter,name,start,end,coverTime,poster,quality,overview})=>({chapter,name,start,end,coverTime,poster,quality,overview}));
+    await index("readwrite",store=>{
+      store.put({key,version:indexVersion,parts:rows,sampled,finalAssessment,checkpoint,at:Date.now()});
+      // A checkpoint can include many JPEGs. Avoid cloning the previous
+      // three full scans into JS on every save just to find their dates.
+      const count=store.count();
+      count.onsuccess=()=>{
+        if(count.result<=3)return;
+        const times=[],cursor=store.openCursor();
+        cursor.onsuccess=()=>{
+          const item=cursor.result;
+          if(item){if(item.key!==key)times.push([item.key,item.value.at]);item.continue();}
+          else times.sort((a,b)=>b[1]-a[1]).slice(2).forEach(([old])=>store.delete(old));
+        };
+      };
     });
-  }catch{/* Private browsing and full local storage still allow an in-memory session. */}
+    return true;
+  }catch{return false;}
 }
+const drafts=(mode,request)=>transaction("frames-drafts-1","drafts",mode,request);
+export const loadDraft=key=>drafts("readonly",s=>s.get(key));
+export const storeDraft=draft=>drafts("readwrite",s=>s.put(draft));

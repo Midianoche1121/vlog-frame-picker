@@ -1,3 +1,4 @@
+import {surface} from "./scan-surfaces.mjs?edition=109";
 import {selectionAssessment,deliberatePortrait,firstUseMerit} from "./selection-policy.mjs?edition=102";
 import {isolatedMuseumDisplay} from "./subject-semantics.mjs?edition=101";
 import {confirmedMeal, foregroundInterruption, matchedPreference} from "./photo-pair.mjs?edition=101";
@@ -181,7 +182,7 @@ export function boxedOverlay(pixels,head){
 }
 
 export function focusReader(){
-  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{willReadFrequently:true,alpha:false});
+  const canvas=surface(),ctx=canvas.getContext("2d",{willReadFrequently:true,alpha:false});
   return (image,rect)=>{
     const scale=Math.min(1,640/Math.max(rect.w,rect.h)),w=Math.max(1,Math.round(rect.w*scale)),h=Math.max(1,Math.round(rect.h*scale));
     if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;ctx.imageSmoothingQuality="high";}

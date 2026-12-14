@@ -1,6 +1,7 @@
-import {tensorRuntime} from "./model.mjs?edition=101";
-import {loadTravelVision} from "./travel-vision.mjs";
-import {loadPooledFoodFeatures} from "./photo-semantic.mjs?edition=101";
+import {readTensor} from "./scan-scheduling.mjs?edition=108";
+import {tensorRuntime} from "./model.mjs?edition=109";
+import {loadTravelVision} from "./travel-vision.mjs?edition=109";
+import {loadPooledFoodFeatures} from "./photo-semantic.mjs?edition=109";
 
 const semanticSize = 768, appearanceSize = 960, textureSize = 1088, descriptorSize = 1024;
 let loading;
@@ -34,7 +35,7 @@ export function loadTravelDescriptor() {
         return projected.div(projected.square().sum(1, true).sqrt().maximum(1e-8));
       });
       try {
-        return {semantic, pooled, texture, descriptor:await result.data()};
+        return {semantic, pooled, texture, descriptor:await readTensor(result)};
       } finally { result.dispose(); }
     };
   }).catch(error => { loading = null; throw error; });

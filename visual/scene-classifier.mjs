@@ -36,7 +36,7 @@ export function scoreScene(v,spec,displayNames={}) {
 let ready;
 export function loadSceneClassifier(displayNames) {
   ready??=Promise.all([
-    import('./travel-vision.mjs').then(m=>m.loadTravelVision()),fetch(new URL('./travel-scene-head.json',import.meta.url)).then(r=>{
+    import('./travel-vision.mjs?edition=109').then(m=>m.loadTravelVision()),fetch(new URL('./travel-scene-head.json',import.meta.url)).then(r=>{
       if(!r.ok)throw Error('旅行场景分类器读取失败');
       return r.json();
     })

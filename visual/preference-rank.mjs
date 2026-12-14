@@ -2,11 +2,11 @@ import {mealMarginalScore} from "./meal-novelty.mjs?edition=102";
 const mealNoveltyLimits=[0.8084829509042357, 0.9474836297712956];
 import {subjectCompetition} from "./subject-consensus.mjs?edition=102";
 import {clearlyDifferentFood} from "./food-duplicate.mjs?edition=102";
-import {pickKey} from "./progressive-final.mjs?edition=102";
+import {pickKey} from "./progressive-final.mjs?edition=109";
 import {selectionAssessment,firstUseQualified} from "./selection-policy.mjs?edition=102";
 import {confirmedMeal, matchedPreference, nearbyView} from "./photo-pair.mjs?edition=101";
-import {editorialMerit,publishable} from "./photo-quality.mjs?edition=102";
-import {cropId} from "./preference-decks.mjs?edition=102";
+import {editorialMerit,publishable} from "./photo-quality.mjs?edition=109";
+import {cropId} from "./preference-decks.mjs?edition=110";
 import {visualDistance} from "./photo-rank.mjs?edition=101";
 import {backlitScene,eveningComposition,finishAssessment} from "./photo-finish.mjs?edition=101";
 

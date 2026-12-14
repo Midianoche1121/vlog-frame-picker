@@ -1,5 +1,7 @@
-import {loadTOPIQModel} from './topiq-weights.mjs';
-import {travelPixels} from './travel-resize.mjs';
+import {readTensor} from "./scan-scheduling.mjs?edition=108";
+import {loadTOPIQModel} from './topiq-weights.mjs?edition=109';
+import {travelPixels} from './travel-resize.mjs?edition=109';
+import {trimVisionCache} from "./vision-resources.mjs?edition=110";
 const asset=name=>new URL('./vendor/topiq-tf/'+name,import.meta.url);
 const shapes=[[512,384],[384,512],[384,384],[672,384],[384,672]];
 const plans=new Map();
@@ -15,7 +17,61 @@ function compiled(key){
   }).catch(e=>{plans.delete(key);throw e;}));
   return plans.get(key);
 }
-function execute(tf,op,v,a){
+// The model plan uses NCHW. WebGL convolution and pooling here use NHWC.
+// Keep those results in NHWC through compatible element-wise operations,
+// reverting to the plan's layout before axis-sensitive operations. This is
+// per inference: the WeakSet never owns tensors or outlives the graph.
+const spatial = new Set(['Conv','AveragePool','MaxPool']);
+const unary = new Set(['Relu','Erf','Sigmoid']);
+const binary = new Set(['Add','Mul','Sub','Div']);
+
+export function executeTOPIQStep(tf,op,inputs,attrs,nhwc){
+  const [x,y]=inputs;
+  if(spatial.has(op)){
+    const input=nhwc?.has(x)?x:x.transpose([0,2,3,1]);
+    const out=spatialOp(tf,op,input,y,inputs[2],attrs,!!nhwc);
+    if(!nhwc)return out.transpose([0,3,1,2]);
+    nhwc.add(out);
+    return out;
+  }
+  // The model splits channels at axis 1. No other slice is remapped.
+  const split=op==='Slice'&&inputs[3]?.length===1&&inputs[3][0]===1;
+  const keep=nhwc?.has(x)&&(split||unary.has(op)||
+    (binary.has(op)&&(y.rank===0||nhwc.has(y))));
+  if(keep){
+    if(split)inputs[3]=[3];
+    const result=operate(tf,op,inputs,attrs);
+    nhwc.add(result);
+    return result;
+  }
+  if(nhwc)inputs=inputs.map(t=>nhwc.has(t)?t.transpose([0,3,1,2]):t);
+  return operate(tf,op,inputs,attrs);
+}
+
+function spatialOp(tf,op,x,filter,bias,a,webgl){
+  const p=a.pads;
+  const local=webgl&&op==='Conv'&&a.strides.every(n=>n===1)&&
+    p.every(n=>n===1)&&filter.shape[0]===3&&filter.shape[1]===3;
+  // For stride-one 3x3 filters SAME is exactly one zero on each side.
+  if(local&&x.shape[1]<192)return tf.conv2d(x,filter,1,'same').add(bias);
+  const input=p.some(n=>n)?tf.pad(x,[[0,0],[p[0],p[2]],[p[1],p[3]],[0,0]],op==='MaxPool'?-1e15:0):x;
+  if(op==='MaxPool')return tf.maxPool(input,a.kernel_shape,a.strides,'valid');
+  if(op==='AveragePool')return tf.avgPool(input,a.kernel_shape,a.strides,'valid');
+  if(local&&x.shape[1]>=192&&x.shape[1]%4===0&&x.shape[3]===64){
+    // Avoid materializing the full im2col buffer on the two largest maps.
+    // Adjacent input stripes share the two rows required by the kernel.
+    // Each output row is computed once. Never resample or blend a stripe.
+    const rows=x.shape[1]/4;
+    const stripes=Array.from({length:4},(_,i)=>tf.tidy(()=>{
+      const patch=input.slice([0,i*rows,0,0],[-1,rows+2,-1,-1]);
+      return tf.conv2d(patch,filter,1,'valid');
+    }));
+    return tf.concat(stripes,1).add(bias);
+  }
+  return tf.conv2d(input,filter,a.strides,'valid').add(bias);
+}
+
+function operate(tf,op,v,a){
   const [x,y,z]=v;
   switch(op){
     case 'Add':return tf.add(x,y);
@@ -49,29 +105,34 @@ function execute(tf,op,v,a){
       const {mean,variance}=tf.moments(x,axis,true);
       return x.sub(mean).mul(tf.rsqrt(variance.add(a.epsilon))).mul(y).add(z);
     }
-    case 'Conv':case 'AveragePool':case 'MaxPool':{
-      const p=a.pads,r=x.transpose([0,2,3,1]);
-      const input=p.some(n=>n)?tf.pad(r,[[0,0],[p[0],p[2]],[p[1],p[3]],[0,0]],op==='MaxPool'?-1e15:0):r;
-      const out=op==='Conv'?tf.conv2d(input,y,a.strides,'valid').add(z):op==='MaxPool'?tf.maxPool(input,a.kernel_shape,a.strides,'valid'):tf.avgPool(input,a.kernel_shape,a.strides,'valid');
-      return out.transpose([0,3,1,2]);
-    }
     default:throw Error('未知美学运算 '+op);
   }
+}
+let previousPlan;
+function releaseUnused(tf,phase){
+  try{trimVisionCache(tf,phase);}catch{/* Optional on other runtime versions. */}
 }
 export async function predictTOPIQ(image){
   const {tf,values}=await loadTOPIQModel();
   const sw=image.videoWidth||image.naturalWidth||image.width,sh=image.videoHeight||image.naturalHeight||image.height;
   const [w,h]=shapes.reduce((best,cur)=>Math.abs(Math.log(cur[0]/cur[1]*sh/sw))<Math.abs(Math.log(best[0]/best[1]*sh/sw))?cur:best);
-  const {ops,uses}=await compiled(w+'x'+h),left={...uses},live=new Map();
+  const plan=await compiled(w+'x'+h);
+  const {ops,uses}=plan,left={...uses},live=new Map();
+  const nhwc=tf.getBackend()==='webgl'?new WeakSet():null;
+  if(nhwc&&previousPlan&&plan!==previousPlan)releaseUnused(tf,'resize');
   const rgb=travelPixels(image,w,h);
   live.set('image',tf.tidy(()=>tf.tensor3d(rgb,[h,w,3],'float32').div(255).transpose([2,0,1]).expandDims()));
   try{
     for(const [kind,id,names,attrs] of ops){
       const inputs=names.map(name=>!name?null:name.startsWith('w')?values[Number(name.slice(1))]:live.get(name));
-      const out=tf.tidy(()=>execute(tf,kind,inputs,attrs));live.set(id,out);
+      const out=tf.tidy(()=>executeTOPIQStep(tf,kind,inputs,attrs,nhwc));live.set(id,out);
       for(const k of names){if(k&&k in left&&!--left[k]){live.get(k).dispose();live.delete(k);}}
     }
-    const [raw,features]=await Promise.all([live.get('mos').data(),live.get('features').data()]);
+    const [raw,features]=await Promise.all([readTensor(live.get('mos')),readTensor(live.get('features'))]);
+    if(nhwc){
+      if(!previousPlan)releaseUnused(tf,'upload');
+      previousPlan=plan;
+    }
     return {mos:raw[0],features:new Float32Array(features),width:w,height:h,backend:tf.getBackend()};
   }finally{for(const t of live.values())t.dispose();}
 }

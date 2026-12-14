@@ -1,5 +1,5 @@
-import {overviewAlbum} from "./photo-overview.mjs?edition=102";
-import {editorialMerit} from "./photo-quality.mjs?edition=102";
+import {overviewAlbum} from "./photo-overview.mjs?edition=110";
+import {editorialMerit} from "./photo-quality.mjs?edition=109";
 import {visualDistance} from "./photo-rank.mjs?edition=101";
 
 // Time and framing only. Both editions of the Camino film are decoded locally.

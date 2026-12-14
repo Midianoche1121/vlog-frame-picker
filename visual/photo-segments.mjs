@@ -1,4 +1,4 @@
-import {openVideo,releaseVideo,seekVideo} from "./video-io.mjs";
+import {acquireVideo,seekVideo} from "./video-io.mjs";
 import {openIndexedReader,openWorkerReader,posterEdge,sampleInterval,sampleTimes} from "./segment-index-reader.mjs";
 import {yieldProcessing} from "./scan-scheduling.mjs";
 import {focusReader} from "./photo-quality.mjs?edition=102";
@@ -147,17 +147,22 @@ function makeInspector(asset){
 }
 
 async function nativeReader(asset,signal){
-  const video=await openVideo(asset.url,{signal});
+  // A native decoder can overlap recognition of the previous window.
+  // Release the shared playhead between windows so review can make progress.
+  const own=asset.scanPlayer?null:await acquireVideo(asset,signal);
   return {
     async read(times,inspect,signal){
-      const rows=[];
-      for(const t of times){
-        signal.throwIfAborted();await seekVideo(video,t,signal);signal.throwIfAborted();
-        rows.push(inspect(video,video.currentTime));
-      }
-      return rows;
+      const {video,release}=own??await acquireVideo(asset,signal);
+      try{
+        const rows=[];
+        for(const t of times){
+          signal.throwIfAborted();await seekVideo(video,t,signal);signal.throwIfAborted();
+          rows.push(inspect(video,video.currentTime));
+        }
+        return rows;
+      }finally{if(!own)release();}
     },
-    close(){releaseVideo(video);}
+    close(){own?.release();}
   };
 }
 
@@ -257,7 +262,7 @@ function interiorFrame(candidate){
 
 // Segment identifiers derive from actual source times. Published batches never
 // renumber their neighbours, even if a consumer changes its current selection.
-export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>{},onAlternates){
+export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>{},onAlternates,recovery,{collect=true}={}){
   const duration=asset.duration;
   if(!Number.isFinite(duration)||duration<=0)throw Error("无法读取片长。");
   signal.throwIfAborted();
@@ -265,7 +270,7 @@ export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>
   const parts=[],history=[],alternatesHistory=[],buckets=new Map();
   // Keep the sidebar compact and allow brief, distinct scenes into the candidate pool.
   const overviewWidth=clamp(Math.sqrt(duration)*.39,6,21);
-  let run=[],stationary=true,start=0,previousCoarse=null,sampled=0,windows=0;
+  let count=0,run=[],stationary=true,start=0,previousCoarse=null,sampled=0,windows=0;
   function finishRun(end,pending){
     const choices=usefulFrames(run);
     if(choices.length){
@@ -309,8 +314,12 @@ export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>
       const candidate=group.find(item=>(item.confirmed||item.rep.quality>=.66||duration<10)&&
         !history.some(old=>repeated(old.rep,item.rep)));
       if(candidate){
-        const part=asPart(candidate,"片段 "+String(parts.length+1).padStart(2,"0"),false);
-        history.push({rep:candidate.rep,end:candidate.end});parts.push(part);batch.push(part);
+        const part=asPart(candidate,"片段 "+String(++count).padStart(2,"0"),false);
+        history.push({rep:candidate.rep,end:candidate.end});
+        // The workspace consumes each batch. Don't retain its full previews
+        // and focus maps for the rest of a long film just to count parts.
+        if(collect)parts.push(part);
+        batch.push(part);
       }
       if(!onAlternates)continue;
       while(alternatesHistory.length&&group[0].start-alternatesHistory[0].end>35)alternatesHistory.shift();
@@ -358,6 +367,16 @@ export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>
       signal.throwIfAborted();
     }
     let pos=0;
+    const resume=recovery?.checkpoint;
+    if(resume?.version===1&&resume.duration===duration&&resume.pos<times.length&&
+       resume.times.length===times.length&&times.every((t,i)=>t===resume.times[i])){
+      ({run,stationary,start,previousCoarse,sampled,windows,pos}=resume);
+      history.push(...resume.history);alternatesHistory.push(...resume.alternatesHistory);
+      for(const [key,items] of resume.buckets)buckets.set(key,items);
+      count=resume.count;
+      recovery.restore(resume);
+      progress(pos,times.length,{sampled});
+    }
     while(pos<times.length){
       signal.throwIfAborted();
       const limit=windows++===0?7:16,stop=Math.min(times.length,pos+limit);
@@ -415,6 +434,14 @@ export async function discoverSegments(asset,signal,progress=()=>{},onBatch=()=>
       reviewing=commit(pending,start,stop===times.length).catch(error=>{reviewFailure=error;});
       pos=stop;
       progress(pos,times.length,{sampled,through:Math.min(duration,times[stop-1]+step/2)});
+      // Save only committed windows. The open shot, dedup histories, preceding
+      // sample and pending time buckets must all survive the same boundary.
+      if(recovery?.save&&pos<times.length&&(windows===2||windows%6===0)){
+        await reviewed();
+        await recovery.save({version:1,times,duration,pos,windows,run,stationary,start,previousCoarse,
+          sampled,count,history,alternatesHistory,buckets});
+        signal.throwIfAborted();
+      }
       if(pos<times.length)await yieldProcessing();
     }
     await reviewed();

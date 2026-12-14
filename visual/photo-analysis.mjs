@@ -1,19 +1,21 @@
-import {detector,neuralFaceDetector} from "./model.mjs?edition=101";
-import {loadPhotoSemantics} from "./photo-semantic.mjs?edition=101";
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {yieldProcessing} from "./scan-scheduling.mjs?edition=108";
+import {detector,neuralFaceDetector} from "./model.mjs?edition=109";
+import {loadPhotoSemantics} from "./photo-semantic.mjs?edition=109";
 import {loadFaceDetector} from "./photo-face.mjs";
 import {describePeople,portraitScene,landscapeMotion} from "./photo-composition.mjs?edition=101";
 import {normalizeDetection,visibleFraction} from "./geometry.mjs";
 import {walkingDirection,peripheralPeople} from "./photo-scene-rules.mjs?edition=101";
 import {observeSubject} from "./photo-subject.mjs";
-import {openVideo, releaseVideo, seekVideo} from "./video-io.mjs";
+import {acquireVideo, seekVideo} from "./video-io.mjs?edition=109";
 import {photoRatios,rangeTimes,refinements,inspectPixels,frameOptions,rankPhotos,cropSignature,visualDistance,foodSubject,foodCrop,foodContainer} from "./photo-rank.mjs?edition=101";
 
 function canvas(width,height,read=false) {
-  const c=document.createElement("canvas"); c.width=width; c.height=height;
+  const c=surface(); c.width=width; c.height=height;
   return c.getContext("2d",{alpha:false,willReadFrequently:read});
 }
 
-async function openFrames(blob,url,size) {
+async function openFrames(blob,url,size,signal) {
   let input;
   try {
     if (typeof VideoDecoder !== "undefined") {
@@ -39,23 +41,24 @@ async function openFrames(blob,url,size) {
     }
   } catch { /* Native playback can decode some files that WebCodecs cannot. */ }
   input?.dispose();
-  return nativeFrames(url);
+  return nativeFrames(size,signal);
 }
 
-async function nativeFrames(url) {
-  const video=await openVideo(url);
+async function nativeFrames(asset,signal) {
+  const {video,release}=await acquireVideo(asset,signal);
   return {
     async *read(times) {
       for (const seek of times) {
-        await seekVideo(video,seek);
+        await seekVideo(video,seek,signal);
         yield {image:video,time:video.currentTime,exact:false,seek:video.currentTime};
       }
     },
-    close:()=>releaseVideo(video)
+    close:release
   };
 }
 
 function jpg(ctx) {
+  if(ctx.canvas.convertToBlob)return ctx.canvas.convertToBlob({type:"image/jpeg",quality:.94});
   return new Promise((resolve,reject)=>ctx.canvas.toBlob(blob=>blob ? resolve(blob) : reject(Error("浏览器未生成原色图。")),"image/jpeg",.94));
 }
 
@@ -253,7 +256,7 @@ async function selectWith(reader,model,faceDetector,neuralFace,semantics,size,ra
           if(pick)pick.sceneObjects=sceneObjects;
       }
       frames.set(key,{time,exact,seek,byRatio,scenery,personCrops,subjects:evidence,food,foodCrops,stillLife,fine,view,palette,landmarkFirst,bandLuma:Uint8Array.from(grid.cells,c=>Math.round(c.mean)),sourceWidth:size.width});
-      await new Promise(resolve=>setTimeout(resolve,0));
+      await yieldProcessing();
     }
   }
   await measure(coarse,"比较各画幅的候选时刻");
@@ -302,11 +305,16 @@ async function selectWith(reader,model,faceDetector,neuralFace,semantics,size,ra
 }
 
 export async function analyzePhotos(asset,range,{signal,progress,mode="auto"}) {
+  if(asset.compute){
+    const {start,end,target}=range;
+    return asset.compute("analyze",{range:{start,end,target},mode},signal,progress,
+      ()=>analyzePhotos(asset,range,{signal,progress,mode}));
+  }
   progress("辨认画面中的人物与环境…");
   let [model,faceDetector,neuralFace,semantics]=await Promise.all([
     detector().catch(()=>null),loadFaceDetector().catch(()=>null),neuralFaceDetector().catch(()=>null),loadPhotoSemantics().catch(()=>null)]);
   signal.throwIfAborted();
-  let reader=await openFrames(asset.blob,asset.url,asset);
+  let reader=await openFrames(asset.blob,asset.url,asset,signal);
   try {
     if(!model)throw Error("画面识别模型未载入，请重新选片。");
     for (;;) {
@@ -316,13 +324,21 @@ export async function analyzePhotos(asset,range,{signal,progress,mode="auto"}) {
         if (error.code==="PHOTO_MODEL") throw error;
         if (error.code==="PHOTO_RANGE") throw error;
         if (!reader.precise) throw error;
-        reader.close();reader=await nativeFrames(asset.url);
+        reader.close();reader=await nativeFrames(asset,signal);
       }
     }
   } finally { reader.close(); }
 }
 
 // Decode each selected source time only once, even when multiple crops use it.
+export async function encodeCrop(image,pick,maxEdge=Infinity){
+  const {x,y,w,h}=pick.crop,factor=Math.min(1,maxEdge/Math.max(w,h));
+  const ctx=canvas(Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)));
+  if(factor<1)ctx.imageSmoothingQuality="high";
+  try {ctx.drawImage(image,x,y,w,h,0,0,ctx.canvas.width,ctx.canvas.height);return await jpg(ctx);}
+  finally {ctx.canvas.width=ctx.canvas.height=1;}
+}
+
 export async function extractPhotos(asset,picks,signal,maxEdge=Infinity,inspectCrop=null){
   if(!picks.length)return [];
   signal.throwIfAborted();
@@ -332,7 +348,7 @@ export async function extractPhotos(asset,picks,signal,maxEdge=Infinity,inspectC
     group.push({pick,i});jobs.set(pick.seek,group);
   });
   const times=[...jobs.keys()].sort((a,b)=>a-b);
-  const reader=picks[0].exact?await openFrames(asset.blob,asset.url,asset):await nativeFrames(asset.url);
+  const reader=picks[0].exact?await openFrames(asset.blob,asset.url,asset,signal):await nativeFrames(asset,signal);
   const photos=new Array(picks.length).fill(undefined);
   try{
     for await(const {image,time,seek} of reader.read(times)){
@@ -343,11 +359,7 @@ export async function extractPhotos(asset,picks,signal,maxEdge=Infinity,inspectC
         // An explicit rejection needs no gallery JPEG. Undefined still means
         // the decoder never returned the requested frame.
         if(inspectCrop && await inspectCrop(image,pick,i)===false){photos[i]=null;continue;}
-        const {x,y,w,h}=pick.crop,factor=Math.min(1,maxEdge/Math.max(w,h));
-        const ctx=canvas(Math.max(1,Math.round(w*factor)),Math.max(1,Math.round(h*factor)));
-        if(factor<1)ctx.imageSmoothingQuality="high";
-        try {ctx.drawImage(image,x,y,w,h,0,0,ctx.canvas.width,ctx.canvas.height);photos[i]=await jpg(ctx);}
-        finally {ctx.canvas.width=ctx.canvas.height=1;}
+        photos[i]=await encodeCrop(image,pick,maxEdge);
       }
     }
     signal.throwIfAborted();
@@ -364,7 +376,7 @@ export async function findPhotos(asset,range,options){
 }
 
 export async function originalFrame(asset,pick,signal) {
-  const reader=pick.exact ? await openFrames(asset.blob,asset.url,asset) : await nativeFrames(asset.url);
+  const reader=pick.exact ? await openFrames(asset.blob,asset.url,asset,signal) : await nativeFrames(asset,signal);
   try {
     for await (const {image} of reader.read([pick.seek])) {
       signal.throwIfAborted();

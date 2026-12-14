@@ -11,6 +11,17 @@ for(const look of looks.filter(look=>look.group)){
   collections.get(look.group).push(look.id);
 }
 let editor=null,paintId=0;
+function action(id,label,before){
+  const button=document.createElement("button");
+  button.type="button";button.id=id;button.textContent=label;
+  el(before).before(button);return button;
+}
+const hold=action("ret-hold","按住看原色","ret-compare-toggle");
+const undo=action("ret-undo","撤销切换","ret-auto");
+hold.setAttribute("aria-pressed","false");undo.disabled=true;
+const resetTip=document.createElement("p");
+resetTip.id="ret-adjust-tip";resetTip.textContent="双击名称还原单项 · 方向键微调";
+el("ret-sliders").before(resetTip);
 const nextFrame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 function tile(width,height){
   const c=document.createElement("canvas");c.width=width;c.height=height;return c;
@@ -26,39 +37,120 @@ function syncDivider() {
   el("ret-compare").setAttribute("aria-valuetext",description);
   el("ret-comparison").querySelector(".tag-before").hidden=v<18;
   el("ret-comparison").querySelector(".tag-after").hidden=v>82;
-  el("ret-compare-toggle").textContent="原色对照";
+  el("ret-compare-toggle").textContent="分屏对照";
 }
+// The proof never enters state, saved recipes, undo history or the export pipeline.
+// Keep one reusable scratch buffer at preview resolution. The committed pixels
+// remain available for an immediate restore, even when the pointer moves rapidly.
+function render(v,state,pixels){
+  pixels.data.set(v.source.data);
+  ctx(el("ret-result")).putImageData(applyColor(pixels,colorTransform(state),v.pick.faceBox),0,0);
+}
+function cancelProof(v){
+  if(!v?.proof)return;
+  clearTimeout(v.proof.timer);
+  if(v.proof.shown){
+    ctx(el("ret-result")).putImageData(v.committed,0,0);
+    el("ret-current").textContent=v.caption;
+    delete el("ret-current").dataset.preview;
+  }
+  v.proof=null;
+}
+function sameRecipe(a,b){
+  return a.id===b.id&&controls.every(c=>a[c.key]===b[c.key]);
+}
+function preview(look){
+  const v=editor;
+  if(!v?.source||el("ret-save").disabled||v.holding||v.proof?.id===look.id)return;
+  cancelProof(v);
+  // Clicking the active preset resets its manual adjustments. Preview that
+  // same reset on hover, including when the current strength is zero.
+  if(look.id===v.state.id&&sameRecipe(v.state,recipeFor(look.id,v.stats)))return;
+  const proof={id:look.id};v.proof=proof;
+  proof.timer=setTimeout(()=>{
+    if(editor!==v||v.proof!==proof||!v.committed||!dialog.open||dialog.hasAttribute("data-closing")||document.hidden)return;
+    v.scratch??=new ImageData(v.source.width,v.source.height);
+    render(v,recipeFor(look.id,v.stats),v.scratch);
+    proof.shown=true;
+    el("ret-current").textContent="预览 · "+look.name;
+    el("ret-current").dataset.preview="";
+  },180);
+}
+function showOriginal(active){
+  const v=editor;if(!v?.source||!!v.holding===active)return;
+  cancelProof(v);v.holding=active;
+  el("ret-frame").toggleAttribute("data-original",active);
+  hold.setAttribute("aria-pressed",String(active));
+  el("ret-current").textContent=active?"原色":v.caption;
+}
+hold.onpointerdown=e=>{
+  if(e.isPrimary&&e.button===0){hold.setPointerCapture(e.pointerId);showOriginal(true);}
+};
+hold.onpointerup=hold.onpointercancel=hold.onlostpointercapture=hold.onblur=()=>showOriginal(false);
+hold.onkeydown=hold.onkeyup=e=>{
+  if(e.key===" "||e.key==="Enter"){e.preventDefault();showOriginal(e.type==="keydown");}
+};
+function endPreview(){cancelProof(editor);showOriginal(false);}
+window.addEventListener("blur",endPreview);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)endPreview();});
 function displayValue(control,value){
   if(control.key==="exposure")return (value>0?"+":"")+value.toFixed(2)+" EV";
   if(control.key==="strength")return value+"%";
   return (value>0?"+":"")+value;
 }
-function settingsChanged(){
+function settingsChanged(alreadyPainted=false){
   const v=editor;if(!v?.source)return;
-  v.revision++;saved.set(v.pick,{...v.state});el("ret-status").textContent="";
+  endPreview();
+  v.revision++;saved.set(v.pick,{...v.state});if(v.revision>1)v.onEdit?.({...v.state});el("ret-status").textContent="";
   for(const [id,{button}] of previews)button.setAttribute("aria-pressed",String(id===v.state.id));
   const style=looks.find(look=>look.id===v.state.id);
-  el("ret-current").textContent=style.name+(style.id==="original"?"":" · "+v.state.strength+"%");
-  for(const [key,{input,out,control}] of sliders){
+  const defaults=recipeFor(style.id,v.stats);
+  const title=style.id==="original"&&!isOriginal(v.state)?"手动精修":style.name;
+  v.caption=v.state.strength===0?"原色 · 强度 0%":title+(style.id==="original"?"":" · "+v.state.strength+"%");
+  el("ret-current").textContent=v.caption;
+  undo.disabled=!v.previous;
+  el("ret-strength").toggleAttribute("data-zero",v.state.strength===0);
+  for(const [key,{input,out,control,row}] of sliders){
     const disabled=v.state.id==="mono" && (key==="saturation"||key==="warmth");
-    input.disabled=disabled;input.value=String(v.state[key]);out.value=disabled?"黑白":displayValue(control,v.state[key]);
+    input.disabled=disabled||(key!=="strength"&&v.state.strength===0);
+    input.value=String(v.state[key]);out.value=disabled?"黑白":displayValue(control,v.state[key]);
+    row.toggleAttribute("data-adjusted",v.state[key]!==defaults[key]);
   }
-  el("ret-note").textContent=colorNote(v.state,v.stats,v.pick);
+  el("ret-note").textContent=v.state.strength===0?"已保留手动参数，调高风格强度后可继续调整。":colorNote(v.state,v.stats,v.pick);
   cancelAnimationFrame(paintId);
+  if(alreadyPainted)return;
   paintId=requestAnimationFrame(()=>{
     if(editor!==v)return;
-    const data=new ImageData(new Uint8ClampedArray(v.source.data),v.source.width,v.source.height);
-    ctx(el("ret-result")).putImageData(applyColor(data,colorTransform(v.state),v.pick.faceBox),0,0);
+    v.committed??=new ImageData(v.source.width,v.source.height);
+    render(v,v.state,v.committed);
   });
 }
 function choose(id,group){
-  if(!editor?.stats)return;
-  editor.state=recipeFor(id,editor.stats);
+  const v=editor;if(!v?.stats)return;
+  // Promote an exact preview without processing the photo a second time.
+  const alreadyPainted=v.proof?.shown&&v.proof.id===id;
+  if(alreadyPainted)[v.committed,v.scratch]=[v.scratch,v.committed];
+  endPreview();
+  const next=recipeFor(id,v.stats);
+  if(sameRecipe(v.state,next)){
+    if(group)showGroup(group);
+    return;
+  }
+  const visible=el("ret-styles").contains(previews.get(v.state.id).button);
+  const priorGroup=visible?v.group:looks.find(look=>look.id===v.state.id).group||"精选";
+  v.previous={state:{...v.state},group:priorGroup};
+  v.state=next;
   if(group)showGroup(group);
-  settingsChanged();
+  settingsChanged(alreadyPainted);
 }
+undo.onclick=()=>{
+  const v=editor;if(!v?.previous)return;
+  const {state,group}=v.previous;v.previous=null;v.state=state;
+  showGroup(group);settingsChanged();
+};
 function showGroup(group){
   const v=editor;if(!v?.thumbSource)return;
+  cancelProof(v);v.group=group;
   const suggested=recommendLook(v.pick,v.stats);
   const accents=v.pick.genre==="food"?["toast","market","leak","teal","pop"]:
     v.pick.genre==="portrait"?["petal","silver","garnet","leak","riso"]:["dusk","pine","infrared","neon","cyanotype"];
@@ -83,6 +175,11 @@ for(const group of ["精选",...collections.keys()]){
 for(const look of looks){
   const button=document.createElement("button"),thumb=tile(86,52),name=document.createElement("span");
   button.type="button";button.className="ret-look";button.dataset.look=look.id;button.onclick=()=>choose(look.id);
+  button.onpointerenter=e=>{if(e.pointerType==="mouse"&&!e.buttons)preview(look);};
+  button.onfocus=()=>{if(button.matches(":focus-visible"))preview(look);};
+  button.onpointerleave=button.onpointercancel=button.onblur=()=>{
+    if(editor?.proof?.id===look.id)cancelProof(editor);
+  };
   name.textContent=look.name;thumb.setAttribute("aria-hidden","true");button.append(thumb,name);
   previews.set(look.id,{button,thumb});
 }
@@ -92,9 +189,25 @@ for(const control of controls){
   row.htmlFor=input.id;row.append(name,out,input);input.oninput=()=>{
     if(!editor?.source)return;editor.state={...editor.state,[control.key]:input.valueAsNumber};settingsChanged();
   };
-  el(control.key==="strength"?"ret-strength":"ret-sliders").append(row);sliders.set(control.key,{input,out,control});
+  name.title="双击还原"+control.name;input.setAttribute("aria-label",control.name);
+  function reset(){
+    const v=editor;if(!v?.source||input.disabled)return;
+    const value=recipeFor(v.state.id,v.stats)[control.key];
+    if(value!==v.state[control.key]){input.value=String(value);input.oninput();}
+  }
+  name.ondblclick=reset;
+  input.onkeydown=e=>{if(e.key==="Delete"||e.key==="Backspace"){e.preventDefault();reset();}};
+  el(control.key==="strength"?"ret-strength":"ret-sliders").append(row);sliders.set(control.key,{input,out,control,row});
 }
 const divider=el("ret-compare");
+const panel=dialog.querySelector(".ret-controls");
+el("ret-details").ontoggle=()=>{
+  if(!el("ret-details").open||!dialog.open||panel.scrollHeight<=panel.clientHeight)return;
+  panel.scrollTo({
+    top:panel.scrollTop+el("ret-strength").getBoundingClientRect().top-panel.getBoundingClientRect().top-14,
+    behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"
+  });
+};
 let grabOffset=0;
 divider.oninput=syncDivider;
 function setDividerFromPointer(event){
@@ -119,6 +232,12 @@ el("ret-compare-toggle").onclick=()=>{el("ret-comparison").hidden=!el("ret-compa
 el("ret-auto").onclick=()=>{if(editor?.stats)choose(recommendLook(editor.pick,editor.stats),"精选");};
 el("ret-reset").onclick=()=>choose("original","精选");
 function teardown(){
+  endPreview();undo.disabled=true;
+  // The preset buttons are reused across photos. Release their old bitmaps
+  // on close, including those belonging to a group no longer in the DOM.
+  if(editor)for(const id of editor.drawn){
+    const {thumb}=previews.get(id);thumb.width=thumb.height=1;
+  }
   editor=null;cancelAnimationFrame(paintId);el("ret-save").disabled=true;
   el("ret-save").textContent="下载精修 JPG";
   for(const id of ["ret-base","ret-result"]){const c=el(id);c.width=c.height=1;}
@@ -126,14 +245,15 @@ function teardown(){
 dialog.addEventListener("close",()=>{if(!dialog.open)teardown();});
 export function closeRetouch(){if(dialog.open)dialog.close();teardown();}
 
-export async function openRetouch({pick,source,name,label,filename,timeLabel,opener}){
+export async function openRetouch({pick,source,name,label,filename,timeLabel,opener,recipe,onEdit}){
   closeRetouch();
-  const v={pick,filename,url:source,revision:0,drawn:new Set()};editor=v;
-  dialog.querySelector(".ret-controls").inert=true;
+  if(recipe&&looks.some(l=>l.id===recipe.id))saved.set(pick,{...recipe});
+  const v={pick,filename,onEdit,url:source,revision:0,drawn:new Set()};editor=v;
+  panel.inert=true;
   el("ret-title").textContent="照片精修";el("ret-meta").textContent=timeLabel+" · "+label+" · "+pick.crop.w+" × "+pick.crop.h+" px";el("ret-meta").title=name;
   el("ret-status").textContent="正在读取原色照片…";el("ret-note").textContent="";el("ret-details").open=false;
-  el("ret-comparison").hidden=false;el("ret-compare").value=50;syncDivider();el("ret-current").textContent="";
-  el("ret-styles").replaceChildren();el("ret-save").disabled=true;openSheet(dialog,opener);
+  el("ret-comparison").hidden=true;el("ret-compare").value=50;syncDivider();el("ret-current").textContent="";
+  el("ret-styles").replaceChildren();el("ret-save").disabled=true;openSheet(dialog,opener);panel.scrollTop=0;
   try{
     v.img=new Image();v.img.src=source;await v.img.decode();
     if(v!==editor)return;
@@ -148,31 +268,34 @@ export async function openRetouch({pick,source,name,label,filename,timeLabel,ope
     c.drawImage(el("ret-base"),0,0,small.width,small.height);v.thumbSource=c.getImageData(0,0,small.width,small.height);
     const previous=looks.find(style=>style.id===v.state.id);
     showGroup(saved.has(pick)&&previous.group?previous.group:"精选");
-    dialog.querySelector(".ret-controls").inert=false;el("ret-save").disabled=false;settingsChanged();
+    panel.inert=false;el("ret-save").disabled=false;settingsChanged();
   }catch{if(v===editor)el("ret-status").textContent="照片读取失败，请关闭后重新打开。";}
 }
 function jpeg(c){return new Promise((ok,fail)=>c.toBlob(b=>b?ok(b):fail(Error("浏览器未能编码 JPG。")),"image/jpeg",.96));}
 el("ret-save").onclick=async()=>{
   const v=editor;if(!v?.source)return;
+  endPreview();v.scratch=null;
   const revision=v.revision,state={...v.state};el("ret-save").disabled=true;el("ret-save").textContent="正在导出…";el("ret-status").textContent="";
+  const current=()=>v===editor&&revision===v.revision&&dialog.open&&!dialog.hasAttribute("data-closing");
   let temporary=null,output;
   try {
     let href=v.url;
     if(!isOriginal(state)){
-      await nextFrame();if(v!==editor)return;
+      await nextFrame();if(!current())return;
       const w=v.img.naturalWidth,h=v.img.naturalHeight;output=tile(w,h);
       const c=ctx(output);c.drawImage(v.img,0,0);
       const transform=colorTransform(state),rows=Math.max(12,Math.floor(180000/w));
       for(let y=0;y<h;y+=rows){
-        if(v!==editor || revision!==v.revision)return;
+        if(!current())return;
         const strip=c.getImageData(0,y,w,Math.min(h-y,rows));
         c.putImageData(applyColor(strip,transform,v.pick.faceBox,y,h),0,y);
         await nextFrame();
       }
-      const blob=await jpeg(output);if(v!==editor || revision!==v.revision)return;
+      if(!current())return;
+      const blob=await jpeg(output);if(!current())return;
       temporary=URL.createObjectURL(blob);href=temporary;
     }
-    if(v!==editor || revision!==v.revision)return;
+    if(!current())return;
     const a=document.createElement("a"),look=looks.find(l=>l.id===state.id);
     a.href=href;a.download=v.filename.replace(/\.jpg$/i,"")+"_"+(isOriginal(state)?"原色":look.id==="original"?"手动精修":look.name)+".jpg";
     document.body.append(a);a.click();a.remove();
@@ -181,6 +304,9 @@ el("ret-save").onclick=async()=>{
   finally{
     if(output)output.width=output.height=1;
     if(temporary)setTimeout(()=>URL.revokeObjectURL(temporary),60000);
-    if(v===editor){el("ret-save").disabled=false;el("ret-save").textContent="下载精修 JPG";}
+    if(v===editor){
+      el("ret-save").disabled=false;el("ret-save").textContent="下载精修 JPG";
+      if(revision!==v.revision)el("ret-status").textContent="参数已更改，请重新下载。";
+    }
   }
 };

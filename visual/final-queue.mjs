@@ -1,4 +1,4 @@
-import {editorialMerit} from "./photo-quality.mjs?edition=102";
+import {editorialMerit} from "./photo-quality.mjs?edition=109";
 import {firstUseQualified} from "./selection-policy.mjs?edition=102";
 
 export const queuePolicyVersion = "all-qualified-moments-v1-scene-442e68e72b42";

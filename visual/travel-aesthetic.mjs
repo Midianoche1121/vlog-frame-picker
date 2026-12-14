@@ -30,8 +30,8 @@ function semanticRow(value,i){
 }
 function ownedContext(){
   if(!pending.has('context'))pending.set('context',Promise.all([
-    import('./travel-vision.mjs').then(m=>m.loadTravelVision()),
-    import('./photo-semantic.mjs?edition=101').then(m=>m.loadPooledFoodFeatures())
+    import('./travel-vision.mjs?edition=109').then(m=>m.loadTravelVision()),
+    import('./photo-semantic.mjs?edition=109').then(m=>m.loadPooledFoodFeatures())
   ]).catch(e=>{pending.delete('context');throw e;}));
   return pending.get('context');
 }
@@ -40,7 +40,7 @@ export async function loadTravelAesthetic(){
   return async function score(images,context={}){
     if(!images.length)return [];
     if(context.precision==='final'){
-      const [model,params,publication]=await Promise.all([import('./topiq-tf.mjs?edition=104'),head('domain-topiq'),context.onPublication?head('publication'):null]);
+      const [model,params,publication]=await Promise.all([import('./topiq-tf.mjs?edition=110'),head('domain-topiq'),context.onPublication?head('publication'):null]);
       const result=[];
       for(const image of images){
         const {features}=await model.predictTOPIQ(image);

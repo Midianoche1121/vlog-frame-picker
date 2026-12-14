@@ -1,9 +1,12 @@
-import {visibleKeys} from "./progressive-final.mjs?edition=102";
-import {finalModelVersion,finalQueueVersion,refineFinalAlbum} from "./photo-final-aesthetic.mjs?edition=104";
+import {albumFormat,albumSnapshot} from "./album-policy.mjs";
+import {graphicsLost} from "./model.mjs?edition=101";
+import {bindScanReport,scanStatus} from "./scan-diagnostics.mjs";
+import {readSelection} from "./selection-draft.mjs";
+import {finalQueueVersion,refineFinalAlbum} from "./photo-final-aesthetic.mjs?edition=104";
 import {photoRatios,choicesFor} from "./photo-rank.mjs?edition=101";
 import {destinations,recommendedFormat} from "./photo-destinations.mjs";
 import {analyzePhotos,originalFrame} from "./photo-analysis.mjs?edition=101";
-import {openVideo,releaseVideo,seekVideo} from "./video-io.mjs";
+import {prepareImport,releaseVideo,scanPlayer,seekVideo} from "./video-io.mjs";
 import {film,chapters,originalLink,isCaseFile} from "./photo-sample.mjs";
 import {discoverSegments,readCovers} from "./photo-segments.mjs?edition=104";
 import {closeRetouch} from "./photo-retouch.mjs?edition=101";
@@ -12,6 +15,7 @@ import {assessCrops} from "./photo-aesthetic.mjs?edition=102";
 import {inspectPart,overviewAlbum,overviewModels,subjects as genreLabels} from "./photo-overview.mjs?edition=102";
 import {sourceKey,manualRanges,saveRanges,readTime,shotOrder,recallIndex,rememberIndex} from "./photo-library.mjs?edition=102";
 import {makeGallery} from "./photo-gallery.mjs?edition=102";
+import {adjacentPrint} from "./album-lines.mjs?edition=119";
 import {createPreferenceStudio} from "./preference-studio.mjs?edition=102";
 import {localPreferences,temporaryPreferences} from "./preference-store.mjs?edition=102";
 import {attachChapterPreview,createRangeStrip} from "./photo-segment-controls.mjs?edition=101";
@@ -21,7 +25,16 @@ import {loadTravelVision} from "./travel-vision.mjs";
 import {prepareTOPIQWeights} from "./topiq-weights.mjs";
 import {modelDownloadProgress,observeModelDownloads} from "./model-download.mjs";
 
+import {quickLook} from "./quick-look.mjs?edition=108";
+import {connectVision} from "./vision-channel.mjs?edition=108";
+
 const $ = id => document.getElementById(id);
+const defaultTitle=document.title;
+const away=()=>document.hidden||!document.hasFocus();
+function updateTab(){
+  const title=active?.tabProgress&&(active.tabBusy||active.awaitFocus)?active.tabProgress+" · 帧致":defaultTitle;
+  if(document.title!==title)document.title=title;
+}
 const stamp = value => sourceClock(value);
 const sourceClock=value=>{
   const ms=Math.round(value*1000);
@@ -31,35 +44,39 @@ const partLabel = p => sourceClock(p.start)+"–"+sourceClock(p.end);
 const initial=new URLSearchParams(location.search);
 const newSession=()=>({preferences:temporaryPreferences(),hintDismissed:false});
 const entrySession=initial.get("fresh")==="1"?newSession():null;
-let active,currentPart,organizing,scanning,developing,showing,overviewBookmark,mode="auto",topic="auto";
-observeModelDownloads(model=>{
+let active,currentPart,organizing,scanning,developing,showing,overviewBookmark,topicBookmark,mode="auto",topic="auto";
+observeModelDownloads(model=>{if(!active?.compute)weightChanged(model);});
+function weightChanged(model,state=modelDownloadProgress()){
   if(active&&model?.phase==="failed")active.failedWeightModel=model.name;
-  if(active&&model?.phase==="ready"&&modelDownloadProgress().models.every(item=>item.phase==="ready")){
+  if(active&&model?.phase==="ready"&&state.models.every(item=>item.phase==="ready")){
     const asset=active;
     asset.showWeightsReady=true;
     setTimeout(()=>{asset.showWeightsReady=false;if(asset===active)renderModelDownload();},1800);
   }
   renderModelDownload();
-});
+}
 
 function renderModelDownload(){
   const panel=$("model-download");
-  if(!active){panel.hidden=true;return;}
-  const {models,loaded,total,percent}=modelDownloadProgress();
+  if(!active||active.graphicsError){panel.hidden=true;return;}
+  const {models,loaded,total,percent}=active.weightState??modelDownloadProgress();
   const names=phase=>models.filter(model=>model.phase===phase).map(model=>model.name).join("、");
   const reading=names("downloading"),starting=names("preparing"),initializing=names("initializing");
   const failed=models.find(model=>model.phase==="failed"&&model.name===active.failedWeightModel);
   let mode="active",title,detail;
   if(failed){
     mode="error";title="视觉模型加载中断";
-    detail=failed.name==="照片精评"&&!$("retry-aesthetic").hidden
-      ? "可在片段索引中点击「重试照片精评」" : failed.name+"未能就绪，请点击「重新选片」重试";
+    detail=failed.name+"未能就绪，重试时会复用本页已校验的分片。";
   }else if(reading){
-    title="正在下载视觉模型权重";detail="正在读取"+reading+"权重"+(active.preparingScan?"，全部就绪后开始扫描":"");
+    title="正在下载视觉模型权重";
+    detail=active.preparingScan&&reading.includes("、")?"两套模型就绪后自动扫描":"正在读取"+reading+"权重";
   }else if(initializing){
     title="正在初始化视觉模型";detail=initializing+"权重已读取";
   }else if(starting){
     title="正在准备视觉模型";detail="准备读取"+starting+"权重";
+  }else if(active.warming){
+    title="正在分析第一个镜头";
+    detail=["正在读取原片画面","正在识别主体与场景","正在评估构图和清晰度","正在核对不同画幅的取景"][active.reviewStage];
   }else if(active.showWeightsReady){
     title="视觉模型权重已就绪";detail=active.preparingScan?"即将扫描原片":"场景识别和照片精评权重已读取";
   }else if(active.preparingScan){
@@ -68,6 +85,14 @@ function renderModelDownload(){
   }else{
     panel.hidden=true;return;
   }
+  if(active.preparingScan&&!active.indexError){
+    active.tabBusy=!failed;
+    active.tabProgress=failed?"加载中断":percent===null?"准备模型":"准备模型 "+percent+"%";
+    updateTab();
+  }
+  $("weight-actions").hidden=!failed;
+  $("weight-again").textContent=failed?.name==="照片精评"&&!$("retry-aesthetic").hidden?"重试精评":"继续下载";
+  $("weight-progress").hidden=$("weight-bytes").hidden=$("weight-percent").hidden=!!active.warming;
   panel.dataset.mode=mode;
   if($("weight-title").textContent!==title)$("weight-title").textContent=title;
   $("weight-stage").textContent=detail;
@@ -79,6 +104,34 @@ function renderModelDownload(){
   else $("weight-progress").value=percent;
   panel.hidden=false;
 }
+function notice(message,problem=false){
+  const node=$("draft-notice");
+  if(!message&&!node.hasAttribute("data-problem"))return;
+  node.textContent=message;node.hidden=!message;node.toggleAttribute("data-problem",problem);
+}
+const narrow=matchMedia("(max-width:780px)");
+function placeBasket(){
+  const node=$("basket-actions"),refresh=$("refresh-picks");
+  if(narrow.matches){
+    $("work-area").prepend(node);$("waiting-prints").before(refresh);
+  }else{
+    $("chapters").prepend(node);$("whole-film").before(refresh);
+  }
+}
+narrow.addEventListener("change",placeBasket);placeBasket();
+// On small screens the progress and the selection tools are separate sticky
+// rows. Measure the rail, including wrapped text, instead of hardcoding a height.
+if(typeof ResizeObserver==="function"){
+  const layout=$("chapters").parentElement;
+  const resize=new ResizeObserver(()=>{
+    const rail=$("chapters");
+    if(narrow.matches&&!rail.hidden&&!$("index-state").hidden&&!$("index-progress").hidden)
+      layout.style.setProperty("--scan-rail",rail.offsetHeight+"px");
+    else layout.style.removeProperty("--scan-rail");
+  });
+  resize.observe($("chapters"));resize.observe($("index-progress"));
+}
+
 let destination=destinations.find(p=>p.id===initial.get("platform"))||destinations[0];
 const player=$("source-video"), dialog=$("origin");
 const closeChapterPreview=attachChapterPreview($("chapter-list"),$("chapter-peek"));
@@ -89,24 +142,45 @@ const refreshAtlas=attachAtlas({getAsset:()=>active,openAll:()=>{
   if(currentPart?.whole)$("work-area").scrollIntoView({block:"start"});else if(active)selectPart(active,active.parts[0]);
 },openTime:t=>{if(active){if(!currentPart?.whole)selectPart(active,active.parts[0]);openAt(t,true);}},
   openPart:part=>{if(active){selectPart(active,part);openAt(part.coverTime??part.start,true);}},
-  onClose:()=>{if(active?.dirty)refreshOverview(active);}});
+  onClose:()=>{if(active?.dirty)refreshOverview(active,true);}});
 for(const id of ["taste-dialog","basket-dialog"])attachSheetHandle($(id));
 $("platform").replaceChildren(...destinations.map(d=>new Option(d.name+" · "+d.placement,d.id)));
 $("platform").value=destination.id;
 
-const gallery=makeGallery({seek:t=>openAt(t,true),origin:showOriginal,tryFormats:openFrameFormats,onGenre:applyFilter,getProfile:()=>taste.model,
+const gallery=makeGallery({getDestination:()=>destination.id,notice,resetTopic:()=>filterTopic("auto"),seek:t=>openAt(t,true),origin:showOriginal,tryFormats:openFrameFormats,onGenre:applyFilter,getProfile:()=>taste.model,
   getAnswers:()=>taste.answers,ratePhoto:(...args)=>taste.ratePhoto(...args),showAllKept:()=>openPersonalAlbum("kept"),
   refine:chapter=>{const p=active?.parts.find(s=>s.chapter===chapter);if(p)selectPart(active,p);},
-  onClose:()=>{if(active?.dirty)refreshOverview(active);}});
-const taste=createPreferenceStudio({getAsset:()=>active,initialStore:entrySession?.preferences||localPreferences,getFormat:()=>({ratio:formatFor(currentPart?.results?.[mode]).ratio,platform:destination.name,mode}),onProfile:(profile,changed,previous)=>gallery.profileChanged(changed,previous),
+  onClose:()=>{
+    if(active?.railDirty&&!photoDialog.open)showChapters();
+    if(active?.dirty)refreshOverview(active,true);
+  }});
+const taste=createPreferenceStudio({getAsset:()=>active,initialStore:entrySession?.preferences||localPreferences,getFormat:()=>({albumFormat:active?finalFormat(active):null,ratio:formatFor(currentPart?.results?.[mode]).ratio,platform:destination.name,mode}),onProfile:(profile,changed,previous)=>gallery.profileChanged(changed,previous),
   onApply:()=>{if(active){gallery.resume();gallery.usePersonal();}},
   onClose:()=>{
     gallery.resume();
-    if(active?.dirty)refreshOverview(active);
+    if(active?.dirty)refreshOverview(active,true);
   }});
-async function prepareScanWeights(){
-  await loadTravelVision();
-  await prepareTOPIQWeights();
+async function prepareScanWeights(a,signal){
+  const local=async()=>{
+    const [models]=await Promise.all([overviewModels(),loadTravelVision(),prepareTOPIQWeights()]);
+    signal.throwIfAborted();
+    return models;
+  };
+  if(a.connecting)await a.connecting;
+  signal.throwIfAborted();
+  return a.compute?a.compute("prepare",null,signal,null,local):local();
+}
+function inspectShot(a,part,models,signal,supplemental){
+  const onStage=a.warming?stage=>{
+    if(a===active&&a.warming&&!signal.aborted&&stage>a.reviewStage){
+      a.reviewStage=stage;renderModelDownload();
+    }
+  }:null;
+  const local=async()=>{
+    if(!Object.hasOwn(models,"objects"))Object.assign(models,await prepareScanWeights(a,signal));
+    return inspectPart(a,part,models,signal,{supplemental,onStage});
+  };
+  return a.compute?a.compute("inspect",{part,supplemental,report:!!onStage},signal,onStage,local):local();
 }
 function startIndex(asset,cached){
   return organize(asset,cached).finally(()=>taste.indexed(asset));
@@ -130,7 +204,11 @@ function automaticFraming(){
 }
 function syncFormat(result){
   const {suggested,ratio}=formatFor(result);
-  const automatic=automaticFraming(),label=automatic?"自动取景":ratio.label;
+  const automatic=automaticFraming(),upright=!!active?.upright?.[destination.id];
+  const label=automatic?(upright?"竖图优先":"自动取景"):ratio.label;
+  $("upright-field").hidden=!currentPart?.whole;
+  $("upright").checked=automatic&&upright;
+  $("portrait-priority").hidden=!currentPart?.whole;
   $("waiting-prints").style.setProperty("--placeholder-aspect",ratio.w+"/"+ratio.h);
   $("format-caption").textContent=destination.name+" · "+label;
   $("publication-options").querySelector(":scope > summary").setAttribute("aria-label","设置发布平台与画幅，当前"+destination.name+" "+label);
@@ -174,6 +252,9 @@ function previewPart(part){
 function showChapters(){
   const a=active;
   if(!a)return [];
+  // Keep indexing while reviewing a photo, and commit the latest rail once on return.
+  if(photoDialog.open){a.railDirty=true;return [];}
+  a.railDirty=false;
   const indexed=listed(a),query=$("find-part").value.trim(),time=readTime(query);
   let parts=indexed,nearby=false;
   if(query&&Number.isFinite(time)){
@@ -200,12 +281,14 @@ function showChapters(){
     source.setAttribute("aria-label",source.title);
   }
   const list=$("chapter-list");
+  const count=new Map(),sequence=new Map();
+  for(const p of indexed)count.set(p.name,1+(count.get(p.name)||0));
   const previous=new Map([...list.children].map(button=>[button.dataset.chapter,button]));
   for(const [order,part] of parts.entries()){
     let button=previous.get(part.chapter);
     if(!button){
       button=document.createElement("button");button.type="button";button.dataset.chapter=part.chapter;
-      const image=new Image();image.alt="";image.decoding="async";
+      const image=new Image();image.alt="";image.decoding="async";image.loading="lazy";
       const label=document.createElement("strong"),time=document.createElement("small");
       label.textContent=part.name;time.textContent=clockShort(part.start)+" – "+clockShort(part.end);
       button.append(image,time,label);
@@ -213,11 +296,17 @@ function showChapters(){
     previous.delete(part.chapter);
     const image=button.firstElementChild;
     if(part.poster && image.getAttribute("src")!==part.poster)image.src=part.poster;
-    button.querySelector("strong").textContent=part.name;
-    button.querySelector("small").textContent=clockShort(part.start)+" – "+clockShort(part.end);
+    sequence.set(part.name,1+(sequence.get(part.name)||0));
+    const label=button.querySelector("strong"),time=button.querySelector("small");
+    const caption=part.name+(count.get(part.name)>1?" · "+sequence.get(part.name):"");
+    const stamp=clockShort(part.start)+" – "+clockShort(part.end);
+    if(label.textContent!==caption)label.textContent=caption;
+    if(time.textContent!==stamp)time.textContent=stamp;
     button.onclick=()=>{closeChapterPreview();a.autoBrowse=false;selectPart(a,part);};
-    button.dataset.start=part.start;button.dataset.end=part.end;
-    button.setAttribute("aria-pressed",String(currentPart===part));
+    if(button.dataset.start!==String(part.start))button.dataset.start=part.start;
+    if(button.dataset.end!==String(part.end))button.dataset.end=part.end;
+    const pressed=String(currentPart===part);
+    if(button.getAttribute("aria-pressed")!==pressed)button.setAttribute("aria-pressed",pressed);
     if(list.children[order]!==button)list.insertBefore(button,list.children[order]||null);
   }
   previous.forEach(button=>button.remove());
@@ -234,6 +323,7 @@ $("chapter-list").onkeydown=e=>{
 function applyFilter(){
   if(!active||!currentPart)return;
   const a=active,scope=finalFormat(a).scope;
+  gallery.persist();
   if(a.formatScoring&&a.formatScoring.scope!==scope)a.formatScoring.cancel();
   if(a.indexDone&&!a.indexError&&!organizing&&!a.finalScoring&&a.finalAssessment?.scope!==scope){
     finishAesthetics(a,a.controller.signal).then(()=>{
@@ -243,11 +333,18 @@ function applyFilter(){
   if(currentPart.whole){syncFormat();refreshOverview(active);return;}
   selectPart(active,currentPart);
 }
-function setMode(m){topic=m;mode=m==="human_nature"?"auto":m;$("genre").querySelector('[value="'+m+'"]').checked=true;$("genre-caption").textContent=genreLabels[m];$("genre-menu").open=false;refreshSegments();}
+function filterTopic(next){
+  if(currentPart?.whole){
+    if(topic==="auto"&&next!=="auto")topicBookmark=gallery.bookmark();
+    if(next==="auto"&&topicBookmark){gallery.restoreBookmark(topicBookmark);topicBookmark=null;}
+  }
+  setMode(next);applyFilter();
+}
+function setMode(m){topic=m;mode=["human_nature","people","portraits"].includes(m)?"auto":m;$("genre").querySelector('[value="'+m+'"]').checked=true;$("genre-caption").textContent=({people:"含人物",portraits:"人像优先"})[m]||genreLabels[m];$("genre-menu").open=false;refreshSegments();}
 function status(message, canRetry=false) {
   $("status-line").classList.remove("summarized");
   $("status").textContent=message;
-  $("retry").hidden=!canRetry;
+  $("retry").hidden=!canRetry||(!$("model-download").hidden&&!$("weight-actions").hidden&&!!active?.indexError);
 }
 function busy() {
   const on=!!(scanning||developing);
@@ -276,12 +373,14 @@ function newAsset(name,file,session) {
     active.controller.abort();
     releaseVideo(player);
     if(active.url?.startsWith("blob:"))URL.revokeObjectURL(active.url);
-    for(const part of active.parts){for(const result of Object.values(part.results||{}))releaseResult(result);}
+    for(const part of active.parts)releasePart(part);
+    releasePart(active.removed);
   }
-  active={name,sample:null,session,blob:file,controller:new AbortController(),parts:[],formats:{},url:file?URL.createObjectURL(file):null};
-  renderModelDownload();
+  $("draft-notice").hidden=true;$("draft-notice").removeAttribute("data-problem");
+  active={name,sample:null,session,report:bindScanReport($("scan-report")),blob:file,controller:new AbortController(),parts:[],formats:{},upright:{},url:file?URL.createObjectURL(file):null};
+  $("index-detail").hidden=true;updateTab();renderModelDownload();
   document.querySelector(".asset-tools .fresh-exit").hidden=!session;
-  gallery.reset(active);$("retry-aesthetic").hidden=true;$("index-state").hidden=true;$("retry-models").hidden=true;$("index-progress").value=0;$("index-progress").max=1;$("index-message").textContent="";$("chapters").removeAttribute("data-expanded");$("rail-toggle").textContent="展开";$("rail-toggle").setAttribute("aria-expanded","false");setMode("auto");
+  topicBookmark=null;gallery.reset(active);$("retry-aesthetic").hidden=true;$("index-state").hidden=true;$("retry-models").hidden=true;$("index-progress").value=0;$("index-progress").max=1;$("index-message").textContent="";$("chapters").removeAttribute("data-expanded");$("rail-toggle").textContent="展开";$("rail-toggle").setAttribute("aria-expanded","false");setMode("auto");
   active.initialChoice=-1;document.body.classList.add("has-film");previewPart(null);
   currentPart=null;overviewBookmark=null;$("find-part").value="";$("rail-empty").hidden=true;$("remove-range").hidden=true;$("undo-range").hidden=true;
   document.querySelector(".asset").hidden=false;
@@ -309,8 +408,10 @@ function assetReady(a,width,height,duration) {
   return full;
 }
 function showRange(a,part) {
+  $("quick-look").hidden=true;
   $("waiting-prints").hidden=true;
   currentPart=part;
+  if(!part.whole&&topic==="portraits")setMode("portrait");
   showChapters();
   if(!$("range-panel").hidden&&player.readyState&&(player.currentTime<part.start||player.currentTime>=part.end)){
     player.pause();player.currentTime=part.start;
@@ -328,22 +429,24 @@ function syncPartMenu(a){
   $("parts").replaceChildren(...[a.parts[0],...listed(a)].map(p=>new Option(p.name+" · "+partLabel(p),String(a.parts.indexOf(p)))));
   $("parts").value=String(a.parts.indexOf(currentPart));
 }
-function refreshOverview(a){
+function refreshOverview(a,background=false){
   if(a!==active||!currentPart?.whole)return;
-  if(document.hidden||document.querySelector("dialog[open]")){a.dirty=true;return;}
+  // A completed first album can be shown behind the calibration sheet.
+  // Keep other dialogs and previously displayed personal lists stable.
+  const firstAlbum=$("taste-dialog").open&&!taste.model&&a.indexDone&&!a.finalScoring&&
+    a.finalAssessment?.phase==="complete"&&!document.querySelector("dialog[open]:not(#taste-dialog)");
+  if(document.hidden||(!firstAlbum&&document.querySelector("dialog[open]"))){a.dirty=true;return;}
   a.dirty=false;$("develop-preview").hidden=true;
-  const {ratio}=formatFor(),scope=finalFormat(a).scope;
-  const finalReady=a.finalAssessment?.version===finalQueueVersion&&a.finalAssessment.scope===scope?finalModelVersion:false;
-  const finalKeys=finalReady?visibleKeys(a.finalAssessment):undefined;
-  const options=overviewAlbum(a,ratio,"auto",{formats:automaticFraming()?platformRatios():undefined,preferFinal:finalReady,finalKeys});
-  if(finalReady){options.finalPortfolio=finalModelVersion;options.finalPortfolioKeys=finalKeys;}
+  const album=albumSnapshot(a,finalFormat(a)),{ratio,options}=album;
   const parts=listed(a),finished=a.indexDone;
   $("range-caption").textContent=parts.length+" 个片段";
-  gallery.render({options,ratio,mode:"auto",topic,thumbs:[],overview:true,scope:"whole/"+(automaticFraming()?"auto":ratio.key)+"/"+topic,platform:destination.name,title:a.name});
-  $("waiting-prints").hidden=!!options.length||!!finished||!!a.indexError||gallery.hasKept;
+  gallery.render({options,album,background,ratio,mode:"auto",topic,thumbs:[],overview:true,scope:"whole/"+album.scope+"/"+topic,platform:destination.name,title:a.name});
+  if(options.length||finished||a.indexError||gallery.hasKept){a.stopPreview?.();a.stopPreview=null;}
+  $("quick-look").hidden=!a.stopPreview;
+  $("waiting-prints").hidden=!!a.stopPreview||!!options.length||!!finished||!!a.indexError||gallery.hasKept;
   $("status-line").classList.toggle("summarized",options.length>0);
-  if(a.indexError){status(a.indexError.message||"全片整理未完成。",true);return;}
-  $("status").textContent=options.length||gallery.hasKept?"":a.preparingScan?"两套模型权重就绪后将自动扫描原片。":finished?"这个画幅和题材下暂无初选照片。可切换题材或自行添加片段。":"正在从原片整理可选照片…";
+  if(a.indexError){status(a.indexError.message||"全片整理未完成。",!a.graphicsError);return;}
+  $("status").textContent=options.length||gallery.hasKept||a.stopPreview?"":a.preparingScan?"两套模型权重就绪后将自动扫描原片。":finished?"这个画幅和题材下暂无初选照片。可切换题材或自行添加片段。":"正在从原片整理可选照片…";
 }
 function queuePaint(a){
   if(document.hidden){a.dirty=true;return;}
@@ -351,13 +454,23 @@ function queuePaint(a){
   a.paintTimer=setTimeout(()=>{
     a.paintTimer=null;if(a!==active)return;
     if(document.hidden){a.dirty=true;return;}
-    showChapters();refreshOverview(a);
-  },650);
+    showChapters();refreshOverview(a,true);
+  },a.firstPaint?650:0);
+  a.firstPaint=true;
 }
-function indexMessage(a,text,done,total){
+function indexMessage(a,text,done,total,tab=text,checked=null){
   if(a!==active)return;
-  $("index-state").hidden=false;$("index-message").textContent=text;
-  if(total){$("index-progress").hidden=false;$("index-progress").max=total;$("index-progress").value=done;}
+  a.tabBusy=!!total||!!a.warming;
+  a.awaitFocus=!a.tabBusy&&away();
+  a.tabProgress=tab;updateTab();
+  $("index-state").hidden=false;
+  if($("index-message").textContent!==text)$("index-message").textContent=text;
+  const detail=$("index-detail");
+  detail.textContent=checked===null?"":a.warming?"正在分析首批画面":"已检查 "+checked+" 段";
+  detail.hidden=!detail.textContent;
+  const meter=$("index-progress");
+  meter.hidden=!total;
+  if(total){meter.max=total;meter.value=done;}
 }
 function partTitle(part){
   const counts=new Map();
@@ -376,11 +489,7 @@ function indexedPart(part,overview){
   indexed.coverTime=representative.time;indexed.poster=representative.poster;
   return indexed;
 }
-function finalFormat(a){
-  const explicit=a.formats[destination.id],ratio=photoRatios.find(r=>r.key===(explicit||recommendedFormat(destination)));
-  const formats=explicit?undefined:platformRatios();
-  return {ratio,formats,scope:destination.id+"/"+(explicit||"auto")+"/"+ratio.key};
-}
+function finalFormat(a){return albumFormat(a,destination);}
 async function finishAesthetics(a,signal){
   if(a.finalScoring)return a.finalScoring;
   const run=async()=>{
@@ -395,15 +504,16 @@ async function finishAesthetics(a,signal){
       let persisted=-1;
       try{
         const assessment=await refineFinalAlbum(a,f,local.signal,same,(n,total,phase)=>{
-          if(same())indexMessage(a,(phase==="extension"?"正在补评更多画面 ":"正在精评首次推荐 ")+n+" / "+total,n,total);
+          if(same())indexMessage(a,(phase==="extension"?"正在补评更多画面 ":"正在精评首次推荐 ")+n+" / "+total,n,total,(phase==="extension"?"补评 ":"精评 ")+n+"/"+total);
         },async snapshot=>{
           if(!same())return;
           // An open preview defers repaint in refreshOverview. An ongoing
-          // personal album keeps its existing NIMA-based pool and current tab.
-          if(!taste.model||snapshot.extensionDone===0)refreshOverview(a);
+          // personal album is refreshed after the final batch.
+          if(!taste.model||snapshot.extensionDone===0)refreshOverview(a,true);
           if(!a.session&&a.key&&!a.pendingRecognition?.length&&
             (persisted<0||snapshot.phase==="complete"||snapshot.extensionDone-persisted>=36)){
-            await rememberIndex(a.key,listed(a).filter(p=>!p.manual&&!p.legacy),a.sampled,snapshot);
+            const saved=await rememberIndex(a.key,listed(a).filter(p=>!p.manual&&!p.legacy),a.sampled,snapshot);
+            if(saved&&snapshot.phase==="complete")a.persistedFinal=snapshot;
             persisted=snapshot.extensionDone;
           }
         });
@@ -413,6 +523,7 @@ async function finishAesthetics(a,signal){
       }catch(e){
         signal.throwIfAborted();if(a!==active||parent.aborted)return false;if(!same())continue;
         if(a.finalAssessment?.version!==finalQueueVersion||a.finalAssessment.scope!==f.scope)a.finalAssessment=null;
+        if(organizing&&(graphicsLost.aborted||/compile (fragment|vertex) shader|context lost/i.test(e?.message)))throw e;
         a.finalAestheticError=true;console.warn("旅行照片精评暂未完成",e);
         return false;
       }finally{
@@ -427,7 +538,9 @@ async function finishAesthetics(a,signal){
 function recognitionState(a,missing){
   if(a!==active)return;
   a.missing=missing;
-  indexMessage(a,missing.length?"基础整理完成 · "+missing.join("、")+"识别待补":"全片整理完成 · "+a.sampled+" 处画面"+(a.finalAestheticError?" · 照片精评未完成":""));
+  a.report.finish(missing.length?"RECOGNITION_PENDING":a.finalAestheticError?"SCORE_PENDING":"OK");
+  indexMessage(a,missing.length?"基础整理完成 · "+missing.join("、")+"识别待补":"已检查 "+a.sampled+" 处"+(a.finalAestheticError?" · 照片精评未完成":""),null,null,
+    missing.length?"识别待补":a.finalAestheticError?"精评待补":"选片完成");
   $("index-progress").hidden=true;$("retry-models").hidden=!missing.length;$("retry-aesthetic").hidden=!a.finalAestheticError;
 }
 async function retryRecognition(a){
@@ -435,13 +548,13 @@ async function retryRecognition(a){
   const control=new AbortController(),signal=control.signal;
   organizing=control;$("retry-models").hidden=true;indexMessage(a,"重新载入识别模型…");
   try{
-    const models=await overviewModels();signal.throwIfAborted();
+    const models=await prepareScanWeights(a,signal);signal.throwIfAborted();
     if(models.missing.includes("旅行选片"))throw Error("选片模型加载未完成，请重试。");
     if(!a.missing.some(name=>!models.missing.includes(name))){recognitionState(a,models.missing);return;}
     const updated=new Map();
     for(const [index,part] of a.pendingRecognition.entries()){
       indexMessage(a,"正在补全题材 "+(index+1)+" / "+a.pendingRecognition.length,index,a.pendingRecognition.length);
-      const overview=await inspectPart(a,part,models,signal,{supplemental:part.supplemental});signal.throwIfAborted();
+      const overview=await inspectShot(a,part,models,signal,part.supplemental);signal.throwIfAborted();
       if(overview.length)updated.set(part.chapter,indexedPart(part,overview));
     }
     const retained=[];
@@ -449,6 +562,7 @@ async function retryRecognition(a){
       if(part.whole||part.manual||part.legacy){if(!part.whole)part.recognitionChanged=true;retained.push(part);continue;}
       const replacement=updated.get(part.chapter);
       if(replacement){Object.assign(part,replacement,{results:part.results,recognitionChanged:true});updated.delete(part.chapter);retained.push(part);}
+      else releasePart(part);
     }
     a.parts=[...retained,...updated.values()];
     a.finalAssessment=null;
@@ -466,80 +580,150 @@ async function retryRecognition(a){
 async function organize(a,cached){
   const control=new AbortController();organizing=control;
   const signal=control.signal,pending=[],alternates=[];let working=null,ended=false,done=0,total=0;
+  function interrupted(){
+    if(a!==active||signal.aborted)return;
+    control.abort();
+    a.graphicsError=true;a.preparingScan=false;a.warming=false;a.indexDone=true;
+    a.report.finish("GRAPHICS_RESET");
+    a.indexError=Error(a.savedProgress
+      ?"图形加速中断。请刷新页面，重新导入同一视频后选择继续扫描或复用扫描结果。"
+      :"图形加速中断。请先导出需要的照片，再刷新页面并重新导入视频。");
+    renderModelDownload();
+    indexMessage(a,a.savedProgress?"图形加速中断 · 进度已保存":"图形加速中断",null,null,"选片中断");
+    refreshOverview(a,true);status(a.indexError.message);
+  }
+  graphicsLost.addEventListener("abort",interrupted,{once:true});
   try{
     signal.throwIfAborted();
-    if(cached?.parts?.length){
+    a.savedProgress=!!(cached?.checkpoint||cached?.parts?.length);
+    if(graphicsLost.aborted){interrupted();return;}
+    if(!cached?.parts?.length||cached.checkpoint){
+      a.report.step("weights");a.preparingScan=true;renderModelDownload();
+    }
+    if(!a.compute){
+      a.connecting=connectVision(a,(model,state)=>{
+        if(a!==active)return;
+        a.weightState=state;
+        weightChanged(model,state);
+      });
+      await a.connecting;
+      signal.throwIfAborted();
+    }
+    if(cached?.parts?.length&&!cached.checkpoint){
+      a.report.step("index");
       a.parts.push(...cached.parts.map(p=>({...p,results:{}})));a.indexDone=true;a.sampled=cached.sampled;
       a.finalAssessment=cached.finalAssessment||null;
       showChapters();refreshOverview(a);
+      a.report.step("score");
       const scored=await finishAesthetics(a,signal);signal.throwIfAborted();
       if(!a.session&&(cached.finalAssessment?.scope!==a.finalAssessment?.scope||cached.finalAssessment?.version!==a.finalAssessment?.version))
         await rememberIndex(a.key,listed(a).filter(p=>!p.manual&&!p.legacy),a.sampled,a.finalAssessment);
       recognitionState(a,[]);
-      if(scored)indexMessage(a,"已恢复本机索引 · "+cached.sampled+" 处画面");
+      if(scored)indexMessage(a,"已恢复索引 · "+cached.sampled+" 处");
       refreshOverview(a);return;
     }
-    a.preparingScan=true;renderModelDownload();refreshOverview(a);
+    renderModelDownload();refreshOverview(a);
     $("index-progress").hidden=true;
-    const [models]=await Promise.all([overviewModels(),prepareScanWeights()]);
+    const models=await prepareScanWeights(a,signal);
     signal.throwIfAborted();
     if(models.missing.includes("旅行选片"))throw Error("选片模型加载未完成，请重试。");
     if(models.missing.length)a.pendingRecognition=[];
-    a.preparingScan=false;renderModelDownload();refreshOverview(a);
+    a.report.step("warm");
+    a.preparingScan=false;a.warming=true;a.reviewStage=0;renderModelDownload();refreshOverview(a);
     indexMessage(a,"正在准备扫描原片");
-    // Compile the first WebGL inference before opening the long-running video decoder.
-    // A cold GPU can otherwise stall native media events during the segment scan.
-    const warm={coverTime:Math.min(.5,a.duration/2),results:{}};
-    await readCovers(a,[warm],()=>{});signal.throwIfAborted();
-    if(warm.poster)await inspectPart(a,warm,models,signal);
+    // The first inference now contributes to the album. Do not decode and
+    // score a throwaway frame before starting discovery.
+    function ready(){
+      if(!a.warming)return;
+      a.warming=false;a.showWeightsReady=false;renderModelDownload();
+      a.report.step("scan");
+    }
+    let sampled=0,sampleTotal=1;
+    function scanProgress(){
+      const {label,tab}=scanStatus(sampled,sampleTotal,done);
+      indexMessage(a,label,sampled,sampleTotal,a.warming?"分析首批画面":tab,done);
+    }
     function pump(){
       if(working)return;
       working=(async()=>{
         while(pending.length||alternates.length){
           signal.throwIfAborted();const supplemental=!pending.length,part=supplemental?alternates.shift():pending.shift();
           if(a.pendingRecognition)a.pendingRecognition.push(part);
-          const overview=await inspectPart(a,part,models,signal,{supplemental});signal.throwIfAborted();
+          const overview=await inspectShot(a,part,models,signal,supplemental);signal.throwIfAborted();
+          ready();
           if(overview.length){
-            a.parts.push(indexedPart(part,overview));queuePaint(a);
+            a.parts.push(indexedPart(part,overview));queuePaint(a);taste.candidates(a);
           }
           done++;
+          if(document.hidden)a.report.backgroundCheck();
           if(ended)indexMessage(a,"辨认题材 "+done+" / "+total,done,total);
+          else scanProgress();
         }
       })();
       // Store rejections so that a failed inference cannot become an unhandled event while decoding continues.
       working.then(()=>{working=null;if(pending.length||alternates.length)pump();},err=>{a.indexError=err;working=null;});
     }
-    indexMessage(a,"扫描 0%",0,1);
+    scanProgress();
     const found=await discoverSegments(a,signal,(i,n)=>{
-      const percent=i===n?100:Math.floor(100*i/n);
-      indexMessage(a,"扫描 "+percent+"% · 已检查 "+done+" 段",i,n);
+      sampled=i;sampleTotal=n;scanProgress();
     },batch=>{
       if(a.indexError)throw a.indexError;
       pending.push(...batch);total+=batch.length;pump();return working;
     },batch=>{
       if(a.indexError)throw a.indexError;
       alternates.push(...batch);total+=batch.length;pump();return working;
-    });
+    },a.session||models.missing.length?null:{
+      checkpoint:cached?.checkpoint,
+      restore(checkpoint){
+        signal.throwIfAborted();
+        a.parts.push(...cached.parts.map(p=>({...p,results:{}})));
+        total=done=checkpoint.checked;
+        ready();a.report.step("resume");
+        showChapters();refreshOverview(a);
+      },
+      async save(state){
+        if(a.indexError||signal.aborted||a.scanSaveFailed)return;
+        const rows=listed(a).filter(p=>!p.manual&&!p.legacy);
+        const saved=await rememberIndex(a.key,rows,state.sampled,null,{...state,checked:done});
+        if(saved)a.savedProgress=true;
+        if(!saved&&a===active){
+          a.scanSaveFailed=true;
+          notice("扫描可以继续，本机暂时无法保存扫描进度。",true);
+        }
+      }
+    },{collect:false});
     ended=true;
     while(working){await working;}
     if(a.indexError)throw a.indexError;
-    signal.throwIfAborted();a.indexDone=true;a.sampled=found.sampled;
+    signal.throwIfAborted();ready();a.indexDone=true;a.refining=true;a.sampled=found.sampled;
     const discovered=listed(a).filter(p=>!p.manual&&!p.legacy);
-    showChapters();refreshOverview(a);
+    showChapters();refreshOverview(a,true);
+    // Keep the completed index independently of the more expensive scoring pass.
+    // A graphics reset on the first crop must not discard a long scan.
+    if(!models.missing.length&&!a.session){
+      a.savedProgress=await rememberIndex(a.key,discovered,found.sampled)||a.savedProgress;
+      signal.throwIfAborted();
+    }
+    a.report.step("score");
     await finishAesthetics(a,signal);signal.throwIfAborted();
-    recognitionState(a,models.missing);refreshOverview(a);
-    if(!models.missing.length&&!a.session)await rememberIndex(a.key,discovered,found.sampled,a.finalAssessment);
+    a.refining=false;recognitionState(a,models.missing);refreshOverview(a,true);
+    if(!models.missing.length&&!a.session&&a.persistedFinal!==a.finalAssessment)await rememberIndex(a.key,discovered,found.sampled,a.finalAssessment);
   }catch(e){
-    if(!signal.aborted&&a===active){control.abort();a.indexDone=true;
+    if(graphicsLost.aborted||/compile (fragment|vertex) shader|context lost/i.test(e?.message)){
+      interrupted();return;
+    }
+    if(!signal.aborted&&a===active){control.abort();a.indexDone=true;a.warming=false;
       a.indexError??=e;
+      a.report.finish(a.preparingScan?"WEIGHTS_FAILED":"SCAN_FAILED");
       indexMessage(a,a.preparingScan?"模型准备中断，尚未开始扫描":"整理中断 · 已保留可用片段");$("index-progress").hidden=true;
       refreshOverview(a);status(a.indexError.message||"全片整理未完成。",true);}
   }finally{
-    a.preparingScan=false;if(a===active)renderModelDownload();
+    a.refining=false;graphicsLost.removeEventListener("abort",interrupted);
+    a.preparingScan=false;a.warming=false;if(a===active)renderModelDownload();
     if(organizing===control)organizing=null;
   }
 }
-let importTicket=0,pendingChoice=null,reusePersonalPreference=false;
+let importTicket=0,pendingSource=null,pendingChoice=null,reusePersonalPreference=false;
 function finishChoice(answer){
   const resolve=pendingChoice;pendingChoice=null;
   if(resolve)resolve(answer);
@@ -548,23 +732,33 @@ function endImport(){
   document.body.classList.remove("importing");$("import-state").hidden=true;
 }
 function cancelImport(){
-  ++importTicket;finishChoice("cancel");endImport();uncoverImport();
+  ++importTicket;pendingSource?.close();pendingSource=null;finishChoice("cancel");endImport();uncoverImport();
   $(active?"import":"intake-import").focus({preventScroll:true});
 }
 $("cancel-import").onclick=cancelImport;
 $("start-fresh").onclick=()=>finishChoice("fresh");
 $("continue-import").onclick=()=>finishChoice("resume");
 $("import-state").onkeydown=e=>{if(e.key==="Escape"){e.preventDefault();cancelImport();}};
-function chooseImport(known){
+function chooseImport(known,draft,cached){
   $("import-message").textContent=known?"本机有这段视频的选片记录。全新体验会重新整理，单独记录本次偏好。":"这是一段新视频。全新体验从通用推荐开始，也可以沿用你之前选好的偏好。";
-  $("continue-import").textContent=known?"继续上次选片":"沿用选片偏好";
+  if(known){
+    const count=draft?.photos.length||0;
+    const progress=cached?.checkpoint;
+    const details=[count?"已选 "+count+" 张":"",draft?.platform?.name,
+      progress?"扫描至 "+Math.floor(progress.pos*100/progress.times.length)+"%":cached?"扫描已完成":""].filter(Boolean);
+    $("import-message").textContent=(details.join(" · ")||"本机有这段视频的记录")+"。全新体验仅在本页有效，不覆盖已有记录。";
+  }
+  $("continue-import").textContent=draft?"继续上次选片":cached?.checkpoint?"继续扫描":cached?"复用扫描结果":known?"沿用本机记录":"沿用选片偏好";
   $("import-decisions").hidden=false;
-  $("start-fresh").focus({preventScroll:true});
+  $("start-fresh").classList.toggle("primary",!known);
+  $("continue-import").classList.toggle("primary",known);
+  $(known?"continue-import":"start-fresh").focus({preventScroll:true});
   return new Promise(resolve=>{pendingChoice=resolve;});
 }
-async function openAsset(file,deepLink=false,resume=false){
+async function openAsset(file,deepLink=false,resume=false,source=prepareImport(file)){
+  pendingSource?.close();pendingSource=source;
   finishChoice("cancel");
-  const ticket=++importTicket,probe=URL.createObjectURL(file);let a;
+  const ticket=++importTicket;let a,video;
   let session=active?.session||entrySession;
   const fromStudio=$("taste-dialog").open;
   $("import-state").hidden=false;document.body.classList.add("importing");$("import-decisions").hidden=true;
@@ -572,45 +766,64 @@ async function openAsset(file,deepLink=false,resume=false){
   if(!fromStudio)$("cancel-import").focus({preventScroll:true});
   $("source-error").hidden=true;$("intake-error").hidden=true;
   try{
-    const video=await openVideo(probe);
-    let sample,key,width,height,duration,poster,posterTime;
-    try{
-      width=video.videoWidth;height=video.videoHeight;duration=video.duration;
-      if(!Number.isFinite(duration)||duration<=0||!width||!height)throw Error("视频没有可读取的画面");
-      const thumb=document.createElement("canvas"),scale=Math.min(1,360/Math.max(width,height));
-      thumb.width=Math.max(1,Math.round(width*scale));thumb.height=Math.max(1,Math.round(height*scale));
-      thumb.getContext("2d").drawImage(video,0,0,thumb.width,thumb.height);poster=thumb.toDataURL("image/jpeg",.84);posterTime=video.currentTime;
-      [sample,key]=await Promise.all([isCaseFile(file,duration),sourceKey(file)]);
-    }finally{releaseVideo(video);}
+    video=await source.ready;
     if(ticket!==importTicket)return;
-    let cached=null,ranges=[];
+    let sample,key,width,height,duration,poster,posterTime;
+    width=video.videoWidth;height=video.videoHeight;duration=video.duration;
+    if(!Number.isFinite(duration)||duration<=0||!width||!height)throw Error("视频没有可读取的画面");
+    const thumb=document.createElement("canvas"),scale=Math.min(1,360/Math.max(width,height));
+    thumb.width=Math.max(1,Math.round(width*scale));thumb.height=Math.max(1,Math.round(height*scale));
+    thumb.getContext("2d").drawImage(video,0,0,thumb.width,thumb.height);poster=thumb.toDataURL("image/jpeg",.84);posterTime=video.currentTime;
+    [sample,key]=await Promise.all([isCaseFile(file,duration),sourceKey(file)]);
+    if(ticket!==importTicket)return;
+    let cached=null,draft=null,ranges=[],storageError=false;
     if(!session){
-      [cached]=await Promise.all([recallIndex(key),initialProfile.then(()=>taste.loadProfile()).catch(()=>{})]);
+      [cached,draft]=await Promise.all([recallIndex(key),readSelection(key,width,height,duration).catch(()=>{storageError=true;return null;}),initialProfile.then(()=>taste.loadProfile()).catch(()=>{})]);
       if(ticket!==importTicket)return;
       ranges=manualRanges(key,duration);
       const filmKey=sample?film.id:key;
-      const known=!!cached?.parts?.length||!!ranges.length||taste.answers.some(row=>row.film===filmKey);
+      const known=!!draft||!!cached?.checkpoint||!!cached?.parts?.length||!!ranges.length||taste.answers.some(row=>row.film===filmKey);
       if(!resume&&!fromStudio&&(known||taste.model&&!reusePersonalPreference)){
-        const choice=await chooseImport(known);
+        const choice=await chooseImport(known,draft,cached);
         if(ticket!==importTicket||choice==="cancel")return;
-        if(choice==="fresh"){session=newSession();cached=null;ranges=[];}
+        if(choice==="fresh"){session=newSession();cached=null;draft=null;ranges=[];}
         else reusePersonalPreference=!!taste.model;
       }
+    }
+    if(resume&&session&&file===active?.blob){
+      draft=gallery.snapshot();
+      ranges=active.parts.filter(p=>p.manual).map(({name,start,end,chapter,manual,poster,coverTime})=>({name,start,end,chapter,manual,poster,coverTime,results:{}}));
+    }else if(gallery.unsaved&&!confirm("更换视频会清除本次体验中的已选照片和调色记录。仍要更换吗？")){
+      cancelImport();return;
     }
     if(session&&!active?.session){destination=destinations[0];$("platform").value=destination.id;}
     if(!fromStudio)await coverImport();
     if(ticket!==importTicket)return;
+    pendingSource=null;
     taste.useStore(session?.preferences||localPreferences);
     a=newAsset(file.name.replace(/\.[^./]+$/,""),file,session);a.sample=sample?film:null;a.key=key;
     a.genreEdits=readGenreEdits(a);a.posterTime=posterTime;
     assetReady(a,width,height,duration);a.parts.push(...ranges);$("asset-poster").src=poster;$("asset-poster").hidden=false;
+    if(draft){
+      if(draft.platform&&!(deepLink&&initial.has("platform")))destination=draft.platform;
+      $("platform").value=destination.id;
+      a.formats=draft.formats;a.upright=draft.upright;
+      if(!session)notice("已恢复 "+draft.photos.length+" 张已选照片"+(draft.missing?"，另有 "+draft.missing+" 张取景无法匹配。":"，沿用上次的取景设置。"),!!draft.missing);
+    }else if(session)notice("全新体验仅在本页有效，不保存选片草稿。");
+    else if(storageError)notice("本机记录暂时无法读取，请在离开前导出已选照片。",true);
+    if(session&&draft)notice("已保留本次选择。全新体验仅在本页有效，请在离开前导出照片。");
+    a.hasDraft=!!draft;
+    gallery.restore(draft);
+    a.draftReady=!storageError;
     endImport();uncoverImport();
     if(!fromStudio){$("asset-name").focus({preventScroll:true});window.scrollTo({top:0,behavior:"instant"});}
     if(a.sample){a.name=film.title;$("asset-name").textContent=a.name;}
+    if(!cached?.parts?.length&&!draft?.photos?.length)a.stopPreview=quickLook(a,$("quick-look"),poster,openAt);
     deepLink=deepLink&&!session;
     const requested=deepLink?initial.get("mode"):null;
     if(Object.hasOwn(genreLabels,requested))setMode(requested);
     if(deepLink&&destination.formats.includes(initial.get("ratio")))a.formats[destination.id]=initial.get("ratio");
+    if(!requested)setMode("auto");
     const legacy=a.sample&&deepLink?chapters.find(p=>p.id===initial.get("chapter")):null;
     if(legacy){
       const part={...legacy,chapter:legacy.id,legacy:true,results:{}};a.parts.push(part);
@@ -620,6 +833,7 @@ async function openAsset(file,deepLink=false,resume=false){
     if(deepLink&&initial.get("view")==="kept")openPersonalAlbum("kept");
     if(a.parts.some(p=>p.chapter))readCovers(a,listed(a),()=>{if(a===active)showChapters();}).catch(()=>{});
     if($("taste-dialog").open)taste.start();
+    a.scanPlayer=scanPlayer(video);
     await startIndex(a,cached);
   }catch(e){
     if(ticket!==importTicket||a?.controller.signal.aborted)return;
@@ -628,9 +842,22 @@ async function openAsset(file,deepLink=false,resume=false){
     const message=$(active?"source-error":"intake-error");
     message.textContent=(e.message||"文件读取失败")+"。请重新选择可播放的视频文件。";message.hidden=false;
     taste.importError(message.textContent);
-  }finally{URL.revokeObjectURL(probe);}
+  }finally{
+    // No new requests after this point. Wait for any native frame already in use.
+    if(a?.scanPlayer){
+      const acquire=a.scanPlayer;
+      delete a.scanPlayer;
+      const last=await acquire();
+      last.release();
+    }
+    if(pendingSource===source)pendingSource=null;
+    source.close();
+  }
 }
 function saveManualParts(a){return !!a.session||saveRanges(a.key,a.parts);}
+function releasePart(part){
+  for(const result of Object.values(part?.results||{}))releaseResult(result);
+}
 function releaseResult(result){
   for(const list of Object.values(result.thumbs||{}))
     for(const url of list)if(url?.startsWith("blob:"))URL.revokeObjectURL(url);
@@ -673,7 +900,7 @@ async function selectPart(a,part,rescan=false) {
     }
     if(!part.scans[scanMode]){
       status("正在准备选片模型…");
-      await prepareScanWeights();controller.signal.throwIfAborted();
+      await prepareScanWeights(a,controller.signal);controller.signal.throwIfAborted();
       status("正在比较片段内的相邻画面…");
     }
     const result=part.scans[scanMode]||await analyzePhotos(a,part,{signal:controller.signal,mode:scanMode,progress:message=>{
@@ -779,6 +1006,15 @@ async function openAt(time,focus=false){
   try{await seekVideo(player,a.playerTarget);}catch(e){if(a===active)$("range-error").textContent=e.message;}
   if(focus)panel.scrollIntoView({block:"nearest"});
 }
+// Both entry points operate the same player, including when a timestamp opens it.
+const coverButton=$("poster-open"),rangeButton=$("range-open");
+function syncPoster(){
+  coverButton.disabled=rangeButton.hidden||rangeButton.disabled;
+  coverButton.setAttribute("aria-expanded",rangeButton.getAttribute("aria-expanded"));
+  coverButton.setAttribute("aria-label",rangeButton.textContent);
+}
+new MutationObserver(syncPoster).observe(rangeButton,{attributes:true,attributeFilter:["hidden","disabled","aria-expanded"],childList:true});
+coverButton.onclick=()=>rangeButton.click();
 $("range-open").onclick=()=>{
   if($("range-panel").hidden){openAt(currentPart?.start||0);return;}
   $("range-panel").hidden=true;strip.hide();$("range-open").setAttribute("aria-expanded","false");$("range-open").textContent="查看原片与范围";player.pause();
@@ -800,6 +1036,7 @@ $("find-part").onkeydown=e=>{
 };
 $("remove-range").onclick=()=>{
   const a=active,p=currentPart;if(!p?.manual)return;
+  releasePart(a.removed);
   a.parts=a.parts.filter(other=>other!==p);a.removed=p;saveManualParts(a);selectPart(a,a.parts[0]);
   $("undo-range").hidden=false;$("album-status").textContent="已移除「"+p.name+"」。";
 };
@@ -889,6 +1126,12 @@ $("range-form").onsubmit=e=>{
   readCovers(a,[part],()=>{if(active===a)showChapters();}).catch(()=>{});
 };
 $("retry").onclick=()=>{if(active&&currentPart){if(currentPart.whole)openAsset(active.blob,false,true);else selectPart(active,currentPart,true);}};
+$("weight-again").onclick=()=>{
+  if(!active)return;
+  if(!$("retry-aesthetic").hidden&&!active.indexError)$("retry-aesthetic").click();
+  else openAsset(active.blob,false,true);
+};
+$("weight-change").onclick=()=>$("file").click();
 $("retry-models").onclick=()=>retryRecognition(active);
 $("retry-aesthetic").onclick=async()=>{
   const a=active;if(!a?.indexDone||organizing||a.finalScoring)return;
@@ -903,14 +1146,20 @@ $("retry-aesthetic").onclick=async()=>{
 };
 $("stop").onclick=()=>{clearScan();status("本段选片已停止。",true);};
 $("platform").onchange=e=>{destination=destinations.find(d=>d.id===e.target.value)||destinations[0];syncFormat(currentPart?.results[mode]);applyFilter();};
+$("upright").onchange=e=>{
+  if(!active||!currentPart?.whole)return;
+  active.upright[destination.id]=e.target.checked;
+  delete active.formats[destination.id];syncFormat();applyFilter();
+};
 $("formats").onchange=e=>{
   if(!active)return;
+  active.upright[destination.id]=false;
   if(e.target.value==="auto"&&currentPart?.whole)delete active.formats[destination.id];
   else if(destination.formats.includes(e.target.value))active.formats[destination.id]=e.target.value;
   else return;
   syncFormat(currentPart?.results[mode]);$("publication-options").open=false;applyFilter();
 };
-$("genre").onchange=e=>{setMode(e.target.value);applyFilter();$("genre-menu").querySelector("summary").focus({preventScroll:true});};
+$("genre").onchange=e=>{filterTopic(e.target.value);$("genre-menu").querySelector("summary").focus({preventScroll:true});};
 const genreMenu=$("genre-menu");
 $("genre").addEventListener("click",e=>{if(e.target.matches("input")&&e.target.value===topic){genreMenu.open=false;genreMenu.querySelector("summary").focus({preventScroll:true});}});
 genreMenu.addEventListener("keydown",e=>{if(e.key==="Escape"){genreMenu.open=false;genreMenu.querySelector("summary").focus();}});
@@ -928,9 +1177,7 @@ publicationOptions.addEventListener("keydown",event=>{
 publicationOptions.addEventListener("focusout",event=>{
   if(event.relatedTarget && !publicationOptions.contains(event.relatedTarget))publicationOptions.open=false;
 });
-$("import").onclick=()=>$("file").click();
-$("intake-import").onclick=()=>$("file").click();
-$("file").onchange=e=>{const file=e.target.files[0];e.target.value="";if(file)openAsset(file,!active);};
+export function importVideo(file,source){return openAsset(file,!active,false,source);}
 
 document.addEventListener("keydown",event=>{
   if($("selection").hidden || document.querySelector("dialog[open]:not(#photo-preview)") || event.altKey || event.metaKey || event.ctrlKey || event.shiftKey)return;
@@ -941,28 +1188,16 @@ document.addEventListener("keydown",event=>{
   if(event.key==="ArrowLeft")step=-1;
   else if(event.key==="ArrowRight")step=1;
   else if(inGrid && (event.key==="ArrowUp"||event.key==="ArrowDown")){
-    const columns=getComputedStyle($("choices")).gridTemplateColumns.split(" ").length;
-    step=event.key==="ArrowUp"?-columns:columns;
+    const current=event.target.closest(".album-row");
+    if(!current)return;
+    event.preventDefault();
+    adjacentPrint(current,event.key==="ArrowUp"?-1:1)?.querySelector(".choice")?.focus();
+    return;
   }else return;
   event.preventDefault();gallery.navigate(step,inGrid);
 });
-const dropZone=$("intake");
-let dragDepth=0;
-function clearDrop(){
-  dragDepth=0;dropZone.classList.remove("is-over");
-}
-function hasFiles(event){return Array.from(event.dataTransfer?.types||[]).includes("Files");}
-dropZone.addEventListener("dragenter",event=>{
-  if(!hasFiles(event))return;
-  event.preventDefault();dragDepth++;dropZone.classList.add("is-over");
-});
-dropZone.addEventListener("dragover",event=>{if(hasFiles(event)){event.preventDefault();event.dataTransfer.dropEffect="copy";}});
-dropZone.addEventListener("dragleave",()=>{if(--dragDepth<=0)clearDrop();});
-dropZone.addEventListener("drop",event=>{
-  event.preventDefault();clearDrop();
-  const file=event.dataTransfer.files[0];if(file)openAsset(file,!active);
-});
 function showIntake(){
+  document.title=defaultTitle;
   strip.hide();closeChapterPreview();
   $("model-download").hidden=true;
   document.body.classList.remove("has-film");previewPart(null);
@@ -974,10 +1209,38 @@ function showIntake(){
 }
 showIntake();
 const initialProfile=taste.loadProfile().catch(()=>{});
-document.addEventListener("visibilitychange",()=>{
+function restoreProgress(){
   if(document.hidden||!active)return;
-  if(active.dirty){showChapters();refreshOverview(active);}
-  taste.loadProfile().catch(()=>{});
+  if(document.hasFocus())active.awaitFocus=false;
+  updateTab();
+  // A hidden page can accumulate results, or be frozen before a pending UI
+  // timer runs. Flush the current state on return without restarting the scan.
+  if(active.dirty||active.paintTimer){
+    clearTimeout(active.paintTimer);active.paintTimer=null;
+    showChapters();refreshOverview(active,true);
+  }
+}
+for(const link of document.querySelectorAll(".fresh-exit"))link.addEventListener("click",e=>{
+  if(gallery.unsaved&&!e.ctrlKey&&!e.metaKey&&!e.shiftKey&&!confirm("退出后，本次体验中的已选照片和调色记录将被清除。仍要退出吗？"))e.preventDefault();
+});
+window.addEventListener("focus",restoreProgress);
+window.addEventListener("pageshow",restoreProgress);
+document.addEventListener("freeze",()=>{
+  if(active?.tabBusy){active.wasFrozen=true;active.report.frozen();}
+});
+document.addEventListener("resume",()=>{
+  if(active?.wasFrozen){
+    active.wasFrozen=false;
+    if(active.tabBusy&&!$("index-state").hidden){
+      const detail=$("index-detail");
+      detail.hidden=false;detail.textContent="浏览器已恢复，继续处理";
+    }
+  }
+  restoreProgress();
+});
+document.addEventListener("visibilitychange",()=>{
+  restoreProgress();
+  if(!document.hidden&&active){taste.candidates(active);taste.loadProfile().catch(()=>{});}
 });
 initialProfile.then(()=>{
   if(!entrySession&&!importTicket&&(initial.get("view")==="calibrate"||initial.get("view")==="taste"&&!taste.model))taste.open();

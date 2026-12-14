@@ -1,5 +1,5 @@
-import {loadPhotoSemantics} from "./photo-semantic.mjs?edition=101";
-import {loadTravelVision} from "./travel-vision.mjs";
+import {loadPhotoSemantics} from "./photo-semantic.mjs?edition=109";
+import {loadTravelVision} from "./travel-vision.mjs?edition=109";
 import {foodSubjectReviewer} from "./food-subject.mjs";
 
 let classifier;

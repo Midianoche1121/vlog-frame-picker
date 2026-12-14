@@ -9,11 +9,55 @@
   <title>帧致 · 摄影选片台</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="./studio.css?edition=100">
-  <link rel="stylesheet" href="./contact-sheet.css?edition=104">
+  <link rel="stylesheet" href="./contact-sheet.css?edition=119">
   <link rel="stylesheet" href="./preference.css?edition=100">
   <link rel="stylesheet" href="./desk.css?edition=103">
-  <script type="module" src="./photo-workspace.mjs?edition=104"></script>
-  <script type="module" src="./print-gallery.mjs?edition=101"></script>
+  <link rel="stylesheet" href="./workflow.css?edition=108">
+  <link rel="stylesheet" href="./photo-review.css?edition=113">
+  <link rel="stylesheet" href="./desktop.css?edition=117">
+  <script type="importmap">{
+  "imports": {
+    "./frame-edits.mjs?edition=101": "./frame-edits.mjs?edition=109",
+    "./person-mask.mjs?edition=101": "./person-mask.mjs?edition=109",
+    "./photo-semantic.mjs?edition=101": "./photo-semantic.mjs?edition=109",
+    "./portrait-eyes.mjs?edition=101": "./portrait-eyes.mjs?edition=109",
+    "./topiq-tf.mjs?edition=104": "./topiq-tf.mjs?edition=110",
+    "./travel-descriptor.mjs": "./travel-descriptor.mjs?edition=109",
+    "./travel-editorial.mjs?edition=101": "./travel-editorial.mjs?edition=110",
+    "./travel-vision.mjs": "./travel-vision.mjs?edition=109",
+    "./model.mjs?edition=101": "./model.mjs?edition=109",
+    "./scan-scheduling.mjs": "./scan-scheduling.mjs?edition=108",
+    "./scan-diagnostics.mjs": "./scan-diagnostics.mjs?edition=119",
+    "./video-io.mjs": "./video-io.mjs?edition=109",
+    "./portrait-moment.mjs?edition=102": "./portrait-moment.mjs?edition=109",
+    "./photo-analysis.mjs?edition=101": "./photo-analysis.mjs?edition=118",
+    "./photo-analysis.mjs?edition=109": "./photo-analysis.mjs?edition=118",
+    "./photo-aesthetic.mjs?edition=102": "./photo-aesthetic.mjs?edition=110",
+    "./photo-final-aesthetic.mjs?edition=104": "./photo-final-aesthetic.mjs?edition=110",
+    "./photo-lighttable.mjs?edition=102": "./photo-lighttable.mjs?edition=116",
+    "./photo-gallery.mjs?edition=102": "./photo-gallery.mjs?edition=119",
+    "./photo-library.mjs?edition=102": "./photo-library.mjs?edition=108",
+    "./photo-segments.mjs?edition=104": "./photo-segments.mjs?edition=109",
+    "./preference-studio.mjs?edition=102": "./preference-studio.mjs?edition=116",
+    "./model-download.mjs": "./model-download.mjs?edition=109",
+    "./zip.mjs": "./zip.mjs?edition=105",
+    "./photo-overview.mjs?edition=102": "./photo-overview.mjs?edition=110",
+    "./preference-photos.mjs?edition=102": "./preference-photos.mjs?edition=110",
+    "./photo-retouch.mjs?edition=101": "./photo-retouch.mjs?edition=116",
+    "./progressive-final.mjs?edition=102": "./progressive-final.mjs?edition=109",
+    "./preference-rank.mjs?edition=102": "./preference-rank.mjs?edition=110",
+    "./photo-quality.mjs?edition=102": "./photo-quality.mjs?edition=109",
+    "./preference-decks.mjs?edition=102": "./preference-decks.mjs?edition=110",
+    "./segment-index-reader.mjs": "./segment-index-reader.mjs?edition=117",
+    "./photo-interactions.mjs?edition=101": "./photo-interactions.mjs?edition=117",
+    "./topiq-weights.mjs": "./topiq-weights.mjs?edition=109",
+    "./photo-desk-panels.mjs?edition=104": "./photo-desk-panels.mjs?edition=109",
+    "./photo-edits.mjs?edition=102": "./photo-edits.mjs?edition=108",
+    "./vision-channel.mjs?edition=108": "./vision-channel.mjs?edition=110"
+  }
+}</script>
+  <script type="module" src="./start-desk.mjs?edition=119"></script>
+  <script type="module" src="./print-gallery.mjs?edition=116"></script>
 </head>
 <body>
 <div id="import-wipe" aria-hidden="true" hidden></div>
@@ -29,16 +73,18 @@
     </div>
   </section>
   <section aria-labelledby="asset-name" class="asset" hidden>
-    <div class="source-print" aria-hidden="true"><img id="asset-poster" alt="" hidden><span id="asset-kind"></span></div>
+    <div class="source-print"><button id="poster-open" type="button" disabled aria-controls="range-panel" aria-label="查看原片与范围" aria-expanded="false"></button><img id="asset-poster" alt="" hidden><span id="asset-kind"></span></div>
     <div class="asset-identity"><h1 id="asset-name" tabindex="-1">从视频里挑照片</h1>
       <div id="asset-meta" class="spec-strip"><span><i class="screen-glyph" aria-hidden="true"></i><span class="sr-only">分辨率 </span><b id="asset-size"></b></span><span><i class="clock-glyph" aria-hidden="true"></i><span class="sr-only">时长 </span><b id="asset-duration"></b></span><span class="device-state"><i aria-hidden="true"></i>在本机处理</span></div>
     </div>
     <div class="asset-tools"><button id="range-open" type="button" hidden disabled aria-expanded="false" aria-controls="range-panel">查看原片与范围</button><button id="import" type="button" hidden>更换视频</button><a class="fresh-exit" href="./" hidden>退出全新体验</a></div>
   </section>
+  <p id="draft-notice" class="meta" role="status" hidden></p>
   <section id="model-download" aria-labelledby="weight-title" hidden>
     <div class="weight-heading"><h2 id="weight-title" aria-live="polite" aria-atomic="true">正在下载视觉模型权重</h2><span id="weight-percent" aria-hidden="true"></span></div>
     <progress id="weight-progress" max="100" aria-label="两套视觉模型权重的总下载进度" aria-describedby="weight-stage weight-bytes"></progress>
     <div class="weight-caption"><span id="weight-stage"></span><span id="weight-bytes"></span></div>
+    <div id="weight-actions" hidden><button type="button" id="weight-again">继续下载</button><button type="button" id="weight-change">更换视频</button></div>
   </section>
   <p id="source-error" role="alert" hidden></p>
   <section id="intake" aria-labelledby="intake-title">
@@ -53,11 +99,12 @@
       </svg></span></h1>
       <p class="intro">「帧致先选一轮，你留下喜欢的几张。」</p>
       <div id="drop-zone">
-        <button id="intake-import" type="button" class="primary"><span class="plus" aria-hidden="true"></span>从视频里选照片</button>
+        <button id="intake-import" type="button" class="primary"><svg class="plus" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7 1h2v6h6v2H9v6H7V9H1V7h6Z"/></svg>从视频里选照片</button>
+        <button type="button" id="open-sample" aria-haspopup="dialog">看取景示例 <span aria-hidden="true"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 12.5l9-9m-8 0h8v8"/></svg></span></button>
         <span id="drop-hint">松开以导入视频</span>
       </div>
       <p id="fresh-intro" hidden>全新体验 · 本次选择只在当前页面有效。<a class="fresh-exit" href="./">退出</a></p>
-      <p id="intake-error" role="alert" hidden></p>
+      <p id="intake-error" role="alert" hidden></p><button id="restart-app" type="button" hidden>重新加载</button>
     </div>
     <section class="print-album" aria-label="摄影明信片">
       <div class="print-stack" id="print-stack">
@@ -82,6 +129,7 @@
       <div id="index-state" hidden>
         <small id="index-message" role="status"></small>
         <progress id="index-progress" max="1" value="0" aria-label="全片索引进度" aria-describedby="index-message"></progress>
+        <small id="index-detail" hidden></small>
         <button type="button" id="retry-models" hidden>补全识别</button>
         <button type="button" id="retry-aesthetic" hidden>重试照片精评</button>
       </div>
@@ -118,6 +166,10 @@
       <button type="button" id="subject-open" title="在当前画面点选主角">点选主角</button></div>
       <button type="button" id="remove-range" hidden>移除自选片段</button>
       <p id="range-error" role="status" class="message"></p>
+      <details id="scan-report"><summary>本次扫描耗时</summary>
+        <textarea readonly rows="7" aria-label="本机处理摘要" spellcheck="false"></textarea>
+        <button type="button">复制摘要</button><small>仅在本机生成</small>
+      </details>
     </form>
   </section>
   <section id="work-area" aria-labelledby="result-title" hidden>
@@ -126,26 +178,33 @@
     <div class="gallery-toolbar">
     <div class="recommend-tools">
     <div class="album-tabs" id="album-tabs" role="group" aria-label="照片范围"><button type="button" id="shortlist" aria-pressed="true">通用推荐</button><button type="button" id="kept-picks" hidden>我留过的</button><button type="button" id="all-picks">全部候选</button></div>
-    <button id="taste-open" type="button" aria-haspopup="dialog"><i class="pair-icon" aria-hidden="true"></i><span id="taste-entry-label">设置选片偏好</span></button>
+    <button id="taste-open" type="button" aria-haspopup="dialog"><i class="pair-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path fill="currentColor" d="M8 14 2.1 8.3C-1.7 4.2 4.1-.7 8 3.7c3.9-4.4 9.7.5 5.9 4.6Z"/></svg></i><span id="taste-entry-label">设置选片偏好</span></button>
     <button type="button" id="rank-receipt" aria-haspopup="dialog" hidden>推荐已更新 · 看变化</button></div>
     <div class="gallery-settings">
-      <details id="genre-menu" class="compact-menu"><summary><span id="genre-caption">全部题材</span></summary><fieldset id="genre"><legend class="sr-only">筛选题材</legend><label><input type="radio" name="genre" value="auto" checked>全部题材</label><label><input type="radio" name="genre" value="portrait">人像</label><label><input type="radio" name="genre" value="landscape">风景</label><label><input type="radio" name="genre" value="food">美食</label><label><input type="radio" name="genre" value="city">城市与建筑</label><label><input type="radio" name="genre" value="documentary">旅途人文</label><label><input type="radio" name="genre" value="detail">旅行细节</label><label><input type="radio" name="genre" value="other">旅行记录</label><label><input type="radio" name="genre" value="human_nature">人文自然</label></fieldset></details>
+      <details id="genre-menu" class="compact-menu"><summary><span id="genre-caption">全部题材</span></summary><fieldset id="genre"><legend class="sr-only">筛选题材</legend><label><input type="radio" name="genre" value="auto" checked>全部题材</label><label><input type="radio" name="genre" value="portrait">人像</label><label><input type="radio" name="genre" value="people">含人物</label><label id="portrait-priority"><input type="radio" name="genre" value="portraits">人像优先</label><label><input type="radio" name="genre" value="landscape">风景</label><label><input type="radio" name="genre" value="food">美食</label><label><input type="radio" name="genre" value="city">城市与建筑</label><label><input type="radio" name="genre" value="documentary">旅途人文</label><label><input type="radio" name="genre" value="detail">旅行细节</label><label><input type="radio" name="genre" value="other">旅行记录</label><label><input type="radio" name="genre" value="human_nature">人文自然</label></fieldset></details>
       <details id="publication-options"><summary title="设置发布平台与画幅"><i class="adjust-icon" aria-hidden="true"></i><span id="format-caption">发布画幅</span></summary>
       <div class="publication"><div class="publication-row"><label for="platform">发布平台</label><select id="platform"></select></div>
       <div class="publication-row" id="format-field" role="group" aria-labelledby="format-label"><span id="format-label">目标画幅</span><div id="formats"></div></div>
+      <label id="upright-field"><input type="checkbox" id="upright">竖图优先<span>保不住主体时沿用自动取景</span></label>
       <details class="format-help"><summary>画幅说明</summary><p id="platform-note"><span></span> <a target="_blank" rel="noopener"></a></p></details>
       </div></details>
     </div></div>
     <div id="status-line" class="status"><p id="status" role="status"></p><button type="button" id="retry" hidden>重新选片</button><button type="button" id="stop" hidden>停止选片</button></div>
     <div id="develop-preview" hidden><img id="develop-image" alt=""><div><strong id="develop-title"></strong><span>片段原画</span></div></div>
-    <div id="gallery-hint" hidden><span>从两张里挑一张，你喜欢的取景会优先出现。</span><button type="button" id="hide-preference-hint" aria-label="收起选片偏好提示">×</button></div>
+    <div id="gallery-hint" hidden><span>选出喜欢的取景来调整推荐，不会加入已选。</span><button type="button" id="hide-preference-hint" aria-label="收起选片偏好提示">×</button></div>
     <p id="taste-rank-state" role="status" hidden></p>
+    <div id="filter-recovery" hidden><button type="button" id="see-matches">查看题材候选</button><button id="clear-topic" type="button">清除筛选</button></div>
+    <button type="button" id="refresh-picks" hidden>有新照片，更新列表</button>
+    <section id="quick-look" hidden aria-label="原片预览">
+      <p><strong>原片预览</strong><span>点击画面定位原片</span></p>
+      <div></div>
+    </section>
     <div id="waiting-prints" aria-hidden="true" hidden><i></i><i></i><i></i><i></i></div>
     <div id="selection" hidden>
       <div id="choices" role="group" aria-label="点照片放大，勾选照片以导出"></div>
       <button id="more-picks" type="button" hidden>看更多</button>
     </div>
-    <div id="basket-bar"><button id="select-all" type="button" hidden>全选当前</button><div id="basket-actions" hidden><button id="basket-open" type="button" aria-haspopup="dialog"><span id="basket-stack" aria-hidden="true"></span><span id="basket-count"></span></button><button id="album-download" type="button" class="primary">导出原图</button></div></div>
+    <div id="basket-bar"><button id="select-all" type="button" hidden>全选当前</button><div id="basket-actions" hidden><button id="basket-open" type="button" aria-haspopup="dialog"><span id="basket-stack" aria-hidden="true"></span><span id="basket-count"></span></button><button id="album-download" type="button" class="primary">导出已选</button><button type="button" id="export-cancel" hidden>取消</button></div></div>
     <p id="album-status" role="status" class="meta"></p>
     <button type="button" id="undo-range" hidden>撤销移除</button>
   </section>
@@ -160,7 +219,7 @@
 <dialog id="basket-dialog" class="desk-panel" aria-labelledby="basket-title">
   <header class="panel-head"><div><h2 id="basket-title">本次已选</h2><p id="tray-caption"></p></div><form method="dialog"><button>收起</button></form></header>
   <ol id="tray-photos" aria-label="导出顺序"></ol>
-  <footer class="panel-foot"><button id="basket-clear" type="button">清空已选</button><button id="tray-compare" type="button" disabled>比较两张</button><button id="tray-export" type="button" class="primary">按此顺序导出</button></footer>
+  <footer class="panel-foot"><button type="button" id="undo-clear" hidden>撤销清空</button><button id="basket-clear" type="button">清空已选</button><button id="tray-compare" type="button" disabled>比较两张</button><button id="tray-export" type="button" class="primary">导出原色图</button></footer>
 </dialog>
 <dialog id="compare-dialog" class="desk-panel" aria-labelledby="compare-title">
   <header class="panel-head"><div><h2 id="compare-title">双片灯箱</h2><p id="compare-scope"></p></div><form method="dialog"><button>收起</button></form></header>
@@ -193,12 +252,25 @@
 </dialog>
 <dialog id="photo-preview" aria-labelledby="preview-name">
   <div class="viewer-sheet">
-    <div class="dialog-head"><div><h2 id="preview-name">照片预览</h2><p id="preview-scene" class="meta"></p></div>
-      <div class="viewer-nav" aria-label="逐张浏览"><button id="pick-prev" type="button" aria-label="上一张">上一张</button><output id="pick-index"></output><button id="pick-next" type="button" aria-label="下一张">下一张</button></div>
-      <form method="dialog"><button aria-label="回到候选照片" autofocus>回到选片</button></form>
-    </div>
+    <header class="review-header">
+      <div class="review-origin">
+        <form method="dialog"><button aria-label="回到候选照片" autofocus data-review-icon="back"><span>返回选片</span></button></form>
+        <h2 id="preview-name">审片</h2><p id="preview-scene" class="meta"></p>
+      </div>
+      <div class="viewer-nav" aria-label="逐张浏览">
+        <button id="pick-prev" type="button" aria-label="上一张" aria-keyshortcuts="ArrowLeft" title="上一张（←）" data-review-icon="previous"></button>
+        <output id="pick-index"></output>
+        <button id="pick-next" type="button" aria-label="下一张" aria-keyshortcuts="ArrowRight" title="下一张（→）" data-review-icon="next"></button>
+      </div>
+      <div class="review-options"><button id="review-count" type="button" aria-haspopup="dialog" data-review-icon="stack"><span id="review-stack" aria-hidden="true"></span><span id="review-total"></span></button><button type="button" id="review-clean" data-review-icon="expand" aria-label="净览" aria-keyshortcuts="H" title="隐藏控件（H）"><span>净览</span><kbd>H</kbd></button></div>
+    </header>
     <div id="crop-variants" role="group" aria-label="比较同一时刻的取景" hidden></div>
-    <div id="picks"></div>
+    <div id="review-board">
+      <figure id="review-anchor" hidden><div><img alt=""></div><figcaption></figcaption></figure>
+      <div id="picks"></div>
+    </div>
+    <div id="review-film" role="group" aria-label="审片胶片栏，左右方向键切换照片"></div>
+    <button id="review-restore" data-review-icon="restore" type="button" hidden>退出净览 <kbd>Esc</kbd></button>
   </div>
 </dialog>
 <dialog id="subject-dialog" aria-labelledby="subject-title"><div class="dialog-head"><h2 id="subject-title">点选想留下的人</h2><form method="dialog"><button>关闭</button></form></div>
@@ -235,6 +307,14 @@
   </div>
   <div class="ret-footer"><p id="ret-status" class="meta" role="status"></p><button id="ret-reset" type="button">恢复原色</button><button id="ret-save" type="button" class="primary">下载精修 JPG</button></div>
 </dialog>
+<dialog id="sample-dialog" data-format="portrait" aria-labelledby="sample-title">
+  <div class="sample-head"><h2 id="sample-title">同一张照片，试试不同取景</h2><form method="dialog"><button aria-label="关闭取景示例">×</button></form></div>
+  <div class="sample-space"><img alt="" id="sample-photo"></div>
+  <div class="sample-meta"><strong id="sample-caption"></strong><a id="sample-source" target="_blank" rel="noopener"></a></div>
+  <div id="sample-formats" role="group" aria-label="示例画幅"><button data-format="full" aria-pressed="false">原图</button><button data-format="portrait" aria-pressed="true">3:4</button><button data-format="square" aria-pressed="false">1:1</button><button data-format="wide" aria-pressed="false">16:9</button></div>
+  <div id="sample-list" role="group" aria-label="更换示例照片"></div>
+  <footer><p>用首页照片展示模型取景<br>已提前计算，无需下载模型</p><button type="button" class="primary" id="sample-use">用自己的视频</button></footer>
+</dialog>
 <input id="file" type="file" accept="video/*,.mp4,.webm,.mov,.m4v" hidden>
 <template id="pick-template">
   <article class="card">
@@ -243,13 +323,22 @@
     <div class="viewer-tools" role="group" aria-label="照片操作">
       <div class="photo-feedback" role="group" aria-label="调整为你推荐">
         <div class="vote-actions"><button type="button" data-vote="more" aria-pressed="false" disabled>喜欢这张</button><button type="button" data-vote="less" aria-pressed="false" disabled>少推荐这类</button></div>
+        <div class="review-response" hidden>
         <div class="vote-result" hidden><output role="status"></output><button type="button" data-undo hidden>撤销</button><button type="button" data-view-personal hidden>查看为你推荐</button></div>
         <div class="vote-reasons" role="group" aria-label="可选的少推原因" hidden><button type="button" data-reason="occlusion" aria-pressed="false">主体被遮挡</button><button type="button" data-reason="crop" aria-pressed="false">裁切不佳</button></div>
+        <button type="button" data-finish-vote>完成</button>
+        </div>
       </div>
-      <div class="viewer-edit"><button type="button" class="compare-shot">比较</button><button type="button" class="primary edit-photo">精修这张</button><button type="button" class="viewer-more" aria-expanded="false">更多</button></div>
+      <div class="viewer-edit">
+        <div class="review-optics"><button type="button" id="review-pin" aria-pressed="false" disabled>固定比较</button><button type="button" id="review-lens" aria-pressed="false" disabled>放大镜</button></div>
+        <div id="review-dial" role="slider" tabindex="0" aria-label="翻片拨轮" aria-describedby="dial-help" aria-valuemin="1" aria-valuemax="1" aria-valuenow="1">
+          <i aria-hidden="true"></i><b aria-hidden="true"></b><span id="dial-help">横拖或滚动翻片</span>
+        </div>
+        <div class="review-files"><button type="button" class="edit-photo">精修</button><a class="download" title="按当前取景保存原色照片">保存 JPG</a><button type="button" class="viewer-more" aria-expanded="false">更多</button></div>
+      </div>
     </div>
     <div class="info viewer-extras" hidden>
-      <div class="card-actions"><button type="button" class="format-photo">用这张试画幅</button><button type="button" class="origin-button">看原帧与裁框</button><a class="download">下载原色 JPG</a></div>
+      <div class="card-actions"><button type="button" class="compare-shot">同段比较</button><button type="button" class="format-photo">用这张试画幅</button><button type="button" class="origin-button">看原帧与裁框</button></div>
       <p class="dimensions meta" role="status"></p><details><summary>选片依据</summary><p class="reason"></p><p class="rating"></p><a href="./vendor/topiq-tf/NOTICE.txt" target="_blank" rel="noopener">美学模型与许可</a></details>
     </div>
   </article>

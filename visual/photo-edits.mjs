@@ -1,5 +1,5 @@
 import {shownSubject} from "./display-subject.mjs?edition=102";
-import {photoKey} from "./photo-library.mjs?edition=102";
+import {photoKey} from "./photo-library.mjs?edition=108";
 
 const allowed=new Set(["portrait","landscape","food","city","documentary","detail","other"]);
 const prefix=key=>"frames/genre/"+encodeURIComponent(key)+"/";

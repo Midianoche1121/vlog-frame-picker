@@ -1,7 +1,9 @@
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {readTensor} from "./scan-scheduling.mjs?edition=108";
 import {loadFoodPrior} from './food-prior.mjs'
 // Self-hosted photo semantics. Rows are returned only for categories with positive visual evidence.
-import {tensorRuntime} from './model.mjs?edition=101'
-import {loadSceneClassifier} from './scene-classifier.mjs'
+import {tensorRuntime} from './model.mjs?edition=109'
+import {loadSceneClassifier} from './scene-classifier.mjs?edition=109'
 const modelURL = (name) => new URL('./vendor/scene-semantic/' + name, import.meta.url)
 const networkModels=new Map(), pieces=new Map()
 async function localFile(name, binary=false, expected) {
@@ -108,7 +110,7 @@ async function loadNet(tf, name) {
         return summaries ? {features,texture:tf.concat(summaries,1)} : {features}
       })
       try {
-        const [pooled, details] = await Promise.all([features.data(),texture?.data()])
+        const [pooled, details] = await Promise.all([readTensor(features),readTensor(texture)])
         return multiscale ? {pooled,texture:details} : pooled
       } finally { features.dispose(); texture?.dispose() }
     },
@@ -120,7 +122,7 @@ async function loadNet(tf, name) {
         return {p: prior?prior.predict(pooled,base):base, maps: heat ? output : null}
       })
       try {
-        const [probabilities, activations] = await Promise.all([data.p.data(), data.maps?.data()])
+        const [probabilities, activations] = await Promise.all([readTensor(data.p), readTensor(data.maps)])
         const channels = data.p.shape[1]
         const size = data.maps?.shape[1] || 0
         return views.map((_, i) => ({p: probabilities.subarray(i*channels,(i+1)*channels), maps:activations?.subarray(i*size*size*channels,(i+1)*size*size*channels),size}))
@@ -184,7 +186,7 @@ function viewsFor(source, rects) {
   const height = source.videoHeight || source.naturalHeight || source.displayHeight || source.height
   if (!(width > 0 && height > 0)) throw new Error('当前画面还没有读到视频像素')
   return rects.map(([x,y,r,b]) => {
-    const view = document.createElement('canvas')
+    const view = surface()
     view.width = view.height = 224
     view.getContext('2d',{alpha:false}).drawImage(source,width*x,height*y,width*(r-x),height*(b-y),0,0,224,224)
     return view

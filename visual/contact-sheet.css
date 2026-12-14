@@ -89,6 +89,41 @@
 #genre-menu label { background:transparent; border-radius:6px; text-align:left; padding:9px 12px; cursor:pointer }
 #genre-menu label:has(:checked) { color:var(--accent); background:var(--tint); box-shadow:none }
 #choices,#choices.few { grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr)); max-width:none; gap:clamp(13px,1.35vw,24px) }
+#choices.justified {
+  display:flex; flex-wrap:wrap; align-items:flex-start;
+  gap:var(--print-gap,16px);
+}
+#choices.justified .album-row {
+  flex:none; width:min(100%,var(--print-width,100%)); container:print / inline-size;
+}
+#choices.justified .album-meta { flex-wrap:wrap; row-gap:0 }
+#choices.justified .album-meta button:first-child { gap:0; white-space:nowrap }
+#choices.justified .album-meta .genre-label { margin-inline-start:auto; white-space:nowrap; padding-inline:3px }
+#choices.justified .genre-short { display:none }
+#choices.justified .print-ratio {
+  font:500 .75rem/1 var(--mono); font-variant-numeric:tabular-nums;
+  color:#536356; padding-inline-start:9px; border-inline-start:1px solid var(--hair); white-space:nowrap;
+}
+@container print (max-width:205px) {
+  #choices.justified .album-meta { column-gap:3px }
+  #choices.justified .album-meta .genre-label { padding-inline:1px }
+  #choices.justified .print-ratio { padding-inline-start:6px }
+  #choices.justified .album-row:not(:is([data-genre=portrait],[data-genre=landscape],[data-genre=food])) .stamp-ms { display:none }
+}
+@container print (max-width:154px) {
+  #choices.justified :is(.stamp-ms,.genre-full) { display:none }
+  #choices.justified .genre-short { display:inline }
+  #choices.justified .print-ratio { padding-inline-start:4px }
+}
+@container print (max-width:126px) {
+  #choices.justified .album-meta .genre-label::before { display:none }
+  #choices.justified .album-meta button:first-child { font-size:.75rem }
+  #choices.justified .print-ratio { padding-inline-start:0; border:0 }
+}
+@container print (max-width:111px) {
+  #choices.justified .album-meta .genre-label { font-size:0; gap:0; padding-inline:4px }
+  #choices.justified .album-meta .genre-label::before { display:block; width:7px; height:7px }
+}
 .album-row .choice img { display:block; width:100%; height:auto; aspect-ratio:var(--photo-aspect); object-fit:contain; background:#e8e8e0; border-radius:5px; box-shadow:0 1px 4px #252a2114 }
 .album-row .choice::after { inset:0; border-radius:5px }
 .album-row .choice .thumb-frame { display:block; position:relative; overflow:hidden; width:100%; padding:0; aspect-ratio:var(--photo-aspect); border-radius:5px; background:var(--mat) }
