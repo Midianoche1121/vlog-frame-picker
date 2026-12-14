@@ -1,3 +1,4 @@
+import {yieldProcessing} from "./scan-scheduling.mjs?edition=108";
 const clamp=(value,low,high)=>Math.min(high,Math.max(low,value));
 export const posterEdge=448;
 export const sampleInterval=duration=>duration>240?2.5:clamp(duration/70,1.0,2.5);
@@ -62,7 +63,7 @@ export async function openWorkerReader(asset,signal) {
   signal.throwIfAborted();
   let worker;
   try {
-    worker = new Worker(new URL("./segment-scan-worker.mjs", import.meta.url), {type:"module"});
+    worker = new Worker(new URL("./segment-scan-worker.mjs?edition=110", import.meta.url), {type:"module"});
   } catch { return null; }
 
   let pending, closed = false;
@@ -72,6 +73,7 @@ export async function openWorkerReader(asset,signal) {
     closed = true;
     signal.removeEventListener("abort", abort);
     worker.terminate();
+    clearTimeout(pending?.timer);
     pending?.reject(error);
     pending = null;
   }
@@ -79,6 +81,7 @@ export async function openWorkerReader(asset,signal) {
   worker.onmessageerror = () => close(new Error("无法读取后台解码结果"));
   worker.onmessage = ({data}) => {
     const job = pending;
+    clearTimeout(job?.timer);
     pending = null;
     if (!job) {
       if (Array.isArray(data.result)) for (const row of data.result) row?.bitmap?.close();
@@ -90,7 +93,8 @@ export async function openWorkerReader(asset,signal) {
   function request(type, payload = {}) {
     if (closed) return Promise.reject(new Error("视频解码线程已关闭"));
     return new Promise((resolve, reject) => {
-      pending = {resolve, reject};
+      const timer=setTimeout(()=>close(new Error("视频解码线程未响应")),type==="schedule"?90000:45000);
+      pending = {resolve, reject, timer};
       try { worker.postMessage({type,...payload}); }
       catch (error) { close(error); }
     });
@@ -108,7 +112,19 @@ export async function openWorkerReader(asset,signal) {
       const frames = await request("read", {times});
       try {
         signal.throwIfAborted();
-        return frames.map(({bitmap,time,seek,exact}) => ({...inspect(bitmap,time),seek,exact}));
+        // JPEG encoding and sharpness checks run on the main thread even with worker decode.
+        // Yield between frames, never inside a measurement or while a hidden tab is throttled.
+        const rows=[];
+        let sliceStart=performance.now();
+        for(const {bitmap,time,seek,exact} of frames){
+          rows.push({...inspect(bitmap,time),seek,exact});
+          if(rows.length<frames.length&&!globalThis.document?.hidden&&performance.now()-sliceStart>=10){
+            await yieldProcessing();
+            signal.throwIfAborted();
+            sliceStart=performance.now();
+          }
+        }
+        return rows;
       } finally {
         for (const {bitmap} of frames) bitmap.close();
       }

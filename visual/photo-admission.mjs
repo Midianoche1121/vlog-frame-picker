@@ -1,4 +1,5 @@
-import {boxedOverlay,titleBounds} from "./photo-quality.mjs?edition=102";
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {boxedOverlay,titleBounds} from "./photo-quality.mjs?edition=109";
 
 // Work in the final crop. The same reader accepts an index poster and a
 // decoded source frame; their pixel dimensions can differ by an order of magnitude.
@@ -155,7 +156,7 @@ function streetFrame(luma,w,h,pick,objects,judgeClutter){
 }
 
 export function cropReviewer(){
-  const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
+  const canvas=surface(),ctx=canvas.getContext("2d",{alpha:false,willReadFrequently:true});
   return (image,size,pick,context={})=>{
     const iw=image.videoWidth||image.naturalWidth||image.displayWidth||image.width;
     const ih=image.videoHeight||image.naturalHeight||image.displayHeight||image.height;

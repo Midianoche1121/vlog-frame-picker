@@ -1,13 +1,14 @@
-import {loadTravelDescriptor} from "./travel-descriptor.mjs";
-import {loadTravelAesthetic} from "./travel-aesthetic.mjs";
-import {detector} from "./model.mjs?edition=101";
-import {extractPhotos} from "./photo-analysis.mjs?edition=101";
-import {openVideo,seekVideo,releaseVideo} from "./video-io.mjs";
-import {cropId} from "./preference-decks.mjs?edition=102";
-import {packFeatures} from "./preference-rank.mjs?edition=102";
-import {focusReader,regionFocus,publishable} from "./photo-quality.mjs?edition=102";
-import {cropReviewer} from "./photo-admission.mjs?edition=102";
-import {clothingPatches,subjectDistance} from "./photo-subject.mjs?edition=preferences58";
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {loadTravelDescriptor} from "./travel-descriptor.mjs?edition=109";
+import {loadTravelAesthetic} from "./travel-aesthetic.mjs?edition=110";
+import {detector} from "./model.mjs?edition=109";
+import {extractPhotos} from "./photo-analysis.mjs?edition=109";
+import {acquireVideo,seekVideo} from "./video-io.mjs?edition=109";
+import {cropId} from "./preference-decks.mjs?edition=110";
+import {packFeatures} from "./preference-rank.mjs?edition=110";
+import {focusReader,regionFocus,publishable} from "./photo-quality.mjs?edition=109";
+import {cropReviewer} from "./photo-admission.mjs?edition=109";
+import {clothingPatches,subjectDistance} from "./photo-subject.mjs";
 
 const caches=new WeakMap();
 async function model() {
@@ -19,7 +20,7 @@ async function model() {
   };
 }
 function canvas(w,h){
-  const el=document.createElement("canvas");el.width=w;el.height=h;
+  const el=surface();el.width=w;el.height=h;
   const ctx=el.getContext("2d",{alpha:false,willReadFrequently:true});
   ctx.imageSmoothingQuality="high";return ctx;
 }
@@ -81,6 +82,21 @@ export async function preferenceFeatures(asset,picks,signal,progress=()=>{}){
   const cache=forAsset(asset);
   const missing=[...new Map(picks.map(p=>[cropId(p),p])).values()].filter(p=>!cache.features.has(cropId(p)));
   if(!missing.length)return cache.features;
+  if(asset.compute){
+    // Send crop coordinates only. Yield the worker to pending interactive
+    // tasks between groups, keeping identical ordering and feature keys.
+    const size=8;
+    for(let i=0;i<missing.length;i+=size){
+      signal.throwIfAborted();
+      const group=missing.slice(i,i+size);
+      const crops=group.map(({time,seek,exact,crop:{x,y,w,h}})=>({time,seek,exact,crop:{x,y,w,h}}));
+      const report=n=>progress(i*2+n,missing.length*2);
+      const local=()=>preferenceFeatures(asset,group,signal,report);
+      const measured=asset.compute?await asset.compute("features",crops,signal,report,local):await local();
+      if(measured!==cache.features)for(const [id,value] of measured)cache.features.set(id,value);
+    }
+    return cache.features;
+  }
   const [network,objects]=await Promise.all([model(),detector().catch(()=>null)]);
   signal.throwIfAborted();
   const crop=canvas(224,224),wide=canvas(288,Math.max(40,Math.round(288*asset.height/asset.width)));
@@ -105,15 +121,15 @@ export async function preferenceFeatures(asset,picks,signal,progress=()=>{}){
     for(const [key,{p,sample,center,body}] of measured){
       signal.throwIfAborted();
       if(body){
-        nearVideo??=await openVideo(asset.url);
+        nearVideo??=await acquireVideo(asset,signal);
         const nearby=[p.time-.8,p.time+.8].filter(t=>t>=0 && t<asset.duration-.025);
         let stable=0;
         for(const t of nearby){
           const anchor=Math.round(t*1000);
           let other=cache.views.get(anchor);
           if(!other){
-            await seekVideo(nearVideo,t);signal.throwIfAborted();
-            other=await peopleView(nearVideo,wide,objects);cache.views.set(anchor,other);
+            await seekVideo(nearVideo.video,t,signal);signal.throwIfAborted();
+            other=await peopleView(nearVideo.video,wide,objects);cache.views.set(anchor,other);
           }
           if(consistentPerson(center,other,body))stable++;
         }
@@ -123,7 +139,7 @@ export async function preferenceFeatures(asset,picks,signal,progress=()=>{}){
     }
     return cache.features;
   }finally{
-    if(nearVideo)releaseVideo(nearVideo);
+    nearVideo?.release();
     crop.canvas.width=wide.canvas.width=1;
   }
 }

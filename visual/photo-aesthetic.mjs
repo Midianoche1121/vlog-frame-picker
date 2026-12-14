@@ -1,10 +1,12 @@
-import {loadTravelAesthetic} from "./travel-aesthetic.mjs";
-import {loadPhotoSemantics} from "./photo-semantic.mjs?edition=101";
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {yieldProcessing} from "./scan-scheduling.mjs?edition=108";
+import {loadTravelAesthetic} from "./travel-aesthetic.mjs?edition=110";
+import {loadPhotoSemantics} from "./photo-semantic.mjs?edition=109";
 import {visibleFraction} from "./geometry.mjs";
-import {extractPhotos} from "./photo-analysis.mjs?edition=101";
-import {eligibleCandidate,focusReader,regionFocus} from "./photo-quality.mjs?edition=102";
-import {cropReviewer} from "./photo-admission.mjs?edition=102";
-import {loadPersonMask,personMask,foregroundObstructs} from "./person-mask.mjs?edition=101";
+import {extractPhotos} from "./photo-analysis.mjs?edition=109";
+import {eligibleCandidate,focusReader,regionFocus} from "./photo-quality.mjs?edition=109";
+import {cropReviewer} from "./photo-admission.mjs?edition=109";
+import {loadPersonMask,personMask,foregroundObstructs} from "./person-mask.mjs?edition=109";
 
 // Aesthetic ratings concern the finished crop. A horizon, the presence of a
 // subject or a different scene cannot qualify a crop by itself.
@@ -50,13 +52,13 @@ export async function aestheticRating(score,image,context){
   return rating;
 }
 
-async function reviewMissing(asset,options,signal,progress,cache){
+export async function reviewMissing(asset,options,signal,progress,cache){
   const [model,maskModel,semantics]=await Promise.all([loadTravelAesthetic(),loadPersonMask().catch(()=>null),
     options.some(p=>p.genre==="landscape")?loadPhotoSemantics().catch(()=>null):null]);
-  const canvas=document.createElement("canvas");canvas.width=canvas.height=224;
+  const canvas=surface();canvas.width=canvas.height=224;
   const context=canvas.getContext("2d",{willReadFrequently:true});
   context.imageSmoothingQuality="high";
-  const source=document.createElement("canvas"),scale=Math.min(1,384/Math.max(asset.width,asset.height));
+  const source=surface(),scale=Math.min(1,384/Math.max(asset.width,asset.height));
   source.width=Math.max(1,Math.round(asset.width*scale));source.height=Math.max(1,Math.round(asset.height*scale));
   const sourceContext=source.getContext("2d"),measure=focusReader(),reviewCrop=cropReviewer(),ratings=new Map();
   let done=0,maskTime,mask;
@@ -66,7 +68,7 @@ async function reviewMissing(asset,options,signal,progress,cache){
     const focus=regionFocus(measure(image,pick.crop));
     if(!eligibleCandidate(pick,focus)||reviewCrop(image,asset,pick))return false;
     context.drawImage(image,x,y,w,h,0,0,224,224);
-    const cropCanvas=document.createElement("canvas"),scale=Math.min(1,640/Math.max(w,h));
+    const cropCanvas=surface(),scale=Math.min(1,640/Math.max(w,h));
     cropCanvas.width=Math.max(1,Math.round(w*scale));cropCanvas.height=Math.max(1,Math.round(h*scale));
     cropCanvas.getContext("2d").drawImage(image,x,y,w,h,0,0,cropCanvas.width,cropCanvas.height);
     let rating;
@@ -92,7 +94,7 @@ async function reviewMissing(asset,options,signal,progress,cache){
       if(foregroundObstructs(reviewed.genre,mask,rect,dish))return false;
     }
     if(accepted)ratings.set(i,{rating,focus,pick:reviewed});
-    if(done%4===0)await new Promise(resolve=>setTimeout(resolve,0));
+    if(done%4===0)await yieldProcessing();
     return accepted;
   });
   signal.throwIfAborted();
@@ -115,7 +117,13 @@ export async function assessCrops(asset,options,signal,progress,cache,mode="auto
       }
     }
   }
-  if(missing.length)await reviewMissing(asset,missing,signal,progress,cache);
+  if(missing.length){
+    const local=()=>reviewMissing(asset,missing,signal,progress,cache);
+    if(asset.compute){
+      const rows=await asset.compute("review",missing,signal,progress,local);
+      rows?.forEach((row,i)=>cache.set(missing[i],row));
+    }else await local();
+  }
   signal.throwIfAborted();
   const moments=[],alternates=[];
   for(const pick of options){

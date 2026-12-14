@@ -1,5 +1,6 @@
-import {tensorRuntime} from "./model.mjs?edition=101";
-import {loadWeightModel} from "./model-download.mjs";
+import {readTensor} from "./scan-scheduling.mjs?edition=108";
+import {tensorRuntime} from "./model.mjs?edition=109";
+import {loadWeightModel} from "./model-download.mjs?edition=109";
 let loading;
 export function loadTravelVision(){
  loading??=loadWeightModel("scene",async(spec,readWeights)=>{
@@ -13,7 +14,7 @@ export function loadTravelVision(){
     const q=new Int8Array(all.buffer,s.offset,n),scales=new Float32Array(all.buffer,s.scale_offset,s.shape[0]);
     const width=n/s.shape[0];values=new Float32Array(n);
     for(let i=0;i<n;i++)values[i]=q[i]*scales[Math.floor(i/width)];
-   }else values=new Float32Array(all.buffer,s.offset,n);
+   }else values=new Float32Array(all.buffer,s.offset,n).slice();
    weights[name]=tf.tensor(values,s.shape,"float32");
   }
   const patch=weights["embeddings.patch_embedding.weight"].transpose([2,3,1,0]);
@@ -33,7 +34,10 @@ export function loadTravelVision(){
    const {mean,variance}=tf.moments(x,-1,true);
    return x.sub(mean).mul(tf.rsqrt(variance.add(spec.eps))).mul(W(n+".weight")).add(W(n+".bias"));
   };
-  const gelu=x=>x.mul(.5).mul(x.add(x.pow(3).mul(.044715)).mul(.7978845608028654).tanh().add(1));
+  const gelu=x=>{
+   const gate=tf.tidy(()=>x.add(x.pow(3).mul(.044715)).mul(.7978845608028654).tanh().add(1));
+   return x.mul(.5).mul(gate);
+  };
   const mlp=(x,n)=>dense(gelu(dense(x,n+".fc1")),n+".fc2");
   const attend=(q,k,v)=>{
    const b=q.shape[0],qn=q.shape[1],kn=k.shape[1],heads=spec.heads,d=spec.size/heads;
@@ -58,8 +62,10 @@ export function loadTravelVision(){
     for(let i=0;i<spec.layers;i++){
      const old=x,n="encoder.layers."+i;
      x=tf.tidy(()=>{
-      const y=norm(old,n+".layer_norm1"),a=attend(dense(y,n+".self_attn.q_proj"),dense(y,n+".self_attn.k_proj"),dense(y,n+".self_attn.v_proj"));
-      const z=old.add(dense(a,n+".self_attn.out_proj"));
+      const z=tf.tidy(()=>{
+       const y=norm(old,n+".layer_norm1"),a=attend(dense(y,n+".self_attn.q_proj"),dense(y,n+".self_attn.k_proj"),dense(y,n+".self_attn.v_proj"));
+       return old.add(dense(a,n+".self_attn.out_proj"));
+      });
       return z.add(mlp(norm(z,n+".layer_norm2"),n+".mlp"));
      });old.dispose();
     }
@@ -70,7 +76,7 @@ export function loadTravelVision(){
      const f=residual.add(mlp(norm(residual,"head.layernorm"),"head.mlp")).reshape([-1,768]);
      return f.div(f.square().sum(1,true).sqrt().maximum(1e-12));
     });
-    try{return await result.array();}finally{result.dispose();}
+    try{return await readTensor(result,true);}finally{result.dispose();}
    }finally{x?.dispose();}
   }
   return {spec,backend:tf.getBackend(),encode(inputs,options){

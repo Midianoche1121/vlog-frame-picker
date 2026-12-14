@@ -1,4 +1,4 @@
-import {loadTravelVision} from "./travel-vision.mjs";
+import {loadTravelVision} from "./travel-vision.mjs?edition=109";
 import {semanticScorer} from "./subject-semantics.mjs?edition=101";
 import {feedbackScorer} from "./selection-feedback.mjs?edition=101";
 let loading;

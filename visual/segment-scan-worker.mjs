@@ -1,4 +1,4 @@
-import {openIndexedReader, sampleTimes} from "./segment-index-reader.mjs";
+import {openIndexedReader, sampleTimes} from "./segment-index-reader.mjs?edition=110";
 
 let reader, duration;
 const signal = new AbortController().signal;

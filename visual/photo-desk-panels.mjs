@@ -54,7 +54,11 @@ export function attachAtlas({getAsset,openTime,openPart,openAll,onClose}){
     if(!a||!Number.isFinite(t)||t<0||t>a.duration){time.setCustomValidity("请输入原片范围内的时间");time.reportValidity();return;}
     dialog.close();openTime(t);
   };
-  dialog.addEventListener("close",onClose);
+  dialog.addEventListener("close",()=>{
+    if(dialog.open)return;
+    columns.replaceChildren();
+    onClose();
+  });
   return refresh;
 }
 
@@ -72,19 +76,26 @@ export function attachSheetHandle(dialog){
 let wipe=null;
 export async function coverImport(){
   const node=$("import-wipe");wipe?.cancel();node.hidden=true;
-  if(document.hidden||motion.matches||!node.animate)return;
+  if(document.hidden||!document.hasFocus()||motion.matches||!node.animate)return;
   node.hidden=false;
   wipe=node.animate([{transform:"translateX(-100%)"},{transform:"translateX(0)"}],{duration:205,easing:"cubic-bezier(.6,.04,.35,1)",fill:"both"});
   const entering=wipe;
-  const finishIfHidden=()=>{if(document.hidden&&entering.playState==="running")entering.finish();};
-  document.addEventListener("visibilitychange",finishIfHidden);
+  // Never let an animation frame gate the import in a covered window.
+  const finish=()=>{if(entering.playState==="running")entering.finish();};
+  const timeout=setTimeout(finish,400);
+  document.addEventListener("visibilitychange",finish);
+  window.addEventListener("blur",finish);
   try{await entering.finished.catch(()=>{});}
-  finally{document.removeEventListener("visibilitychange",finishIfHidden);}
+  finally{
+    clearTimeout(timeout);
+    document.removeEventListener("visibilitychange",finish);
+    window.removeEventListener("blur",finish);
+  }
 }
 export function uncoverImport(){
   const node=$("import-wipe");if(node.hidden)return;
   wipe?.cancel();
-  if(motion.matches||!node.animate){node.hidden=true;return;}
+  if(document.hidden||!document.hasFocus()||motion.matches||!node.animate){node.hidden=true;return;}
   const departure=node.animate([{transform:"translateX(0)"},{transform:"translateX(101%)"}],{duration:265,easing:"cubic-bezier(.5,.06,.21,1)",fill:"both"});
   wipe=departure;departure.finished.then(()=>{if(wipe===departure){node.hidden=true;wipe=null;departure.cancel();}},()=>{});
 }

@@ -1,8 +1,9 @@
-import {openVideo,releaseVideo,seekVideo} from "./video-io.mjs";
+import {surface,posterURL} from "./scan-surfaces.mjs?edition=109";
+import {acquireVideo,seekVideo} from "./video-io.mjs?edition=109";
 import {clothingPatches,subjectDistance} from "./photo-subject.mjs";
-import {boxedOverlay,focusMap,regionFocus} from "./photo-quality.mjs?edition=102";
-import {eyeState} from "./portrait-eyes.mjs?edition=101";
-import {hasHeadParts} from "./person-mask.mjs?edition=101";
+import {boxedOverlay,focusMap,regionFocus} from "./photo-quality.mjs?edition=109";
+import {eyeState} from "./portrait-eyes.mjs?edition=109";
+import {hasHeadParts} from "./person-mask.mjs?edition=109";
 
 const area=b=>b.w*b.h;
 const cx=b=>b.x+b.w/2;
@@ -38,7 +39,7 @@ function shadowedFace(pixels,box){
   return values[Math.floor(.72*values.length)]<45&&values[Math.floor(.2*values.length)]<20;
 }
 async function observation(video,time,hint,models,ctx,signal){
-  await seekVideo(video,time);signal.throwIfAborted();
+  await seekVideo(video,time,signal);signal.throwIfAborted();
   const {width:w,height:h}=ctx.canvas;ctx.drawImage(video,0,0,w,h);
   const pixels=ctx.getImageData(0,0,w,h),tiles=focusMap(pixels);
   const detections=await models.objects.detect(ctx.canvas,16,.25);
@@ -57,7 +58,7 @@ async function observation(video,time,hint,models,ctx,signal){
     const rx=Math.max(0,body.x-.12*body.w),ry=Math.max(0,body.y-.035*body.h);
     const rw=Math.min(1-rx,body.w*1.24),rh=Math.min(1-ry,body.h*.52);
     if(Math.min(rw*video.videoWidth,rh*video.videoHeight)>=60){
-      const roi=document.createElement("canvas"),rs=Math.min(1,384/Math.max(rw*video.videoWidth,rh*video.videoHeight));
+      const roi=surface(),rs=Math.min(1,384/Math.max(rw*video.videoWidth,rh*video.videoHeight));
       roi.width=Math.max(8,Math.round(rw*video.videoWidth*rs));roi.height=Math.max(8,Math.round(rh*video.videoHeight*rs));
       try{
         roi.getContext("2d").drawImage(video,rx*video.videoWidth,ry*video.videoHeight,rw*video.videoWidth,rh*video.videoHeight,0,0,roi.width,roi.height);
@@ -87,7 +88,7 @@ async function observation(video,time,hint,models,ctx,signal){
   const vehicle=detections.some(d=>["bus","train"].includes(d.class)&&d.score>=.38&&d.bbox[2]*d.bbox[3]>.2*w*h);
   return {time,body,colors:contextGrid(pixels),focus,sceneFocus,peers,vehicle,face:!!found,eyes,
     dark:shadowedFace(pixels,head),cutAtSource,graphic,head,
-    poster:ctx.canvas.toDataURL("image/jpeg",.88)};
+    poster:await posterURL(ctx.canvas,.88)};
 }
 
 function judge(frame,sequence,scene){
@@ -120,10 +121,11 @@ function judge(frame,sequence,scene){
 // shot and compare the same person before borrowing a better moment.
 export async function reviewPortrait(asset,part,preview,hint,scene,models,signal){
   if(!models.objects||!hint||!asset.url||!Number.isFinite(part.end))return null;
-  const video=await openVideo(asset.url),canvas=document.createElement("canvas");
+  const canvas=surface();
   const scale=Math.min(1,480/Math.max(asset.width,asset.height));
   canvas.width=Math.max(8,Math.round(asset.width*scale));canvas.height=Math.max(8,Math.round(asset.height*scale));
   const ctx=canvas.getContext("2d",{willReadFrequently:true,alpha:false});
+  const {video,release}=await acquireVideo(asset,signal);
   try{
     const times=[0,-1.20,-.60,-.25,.30,.70,1.15].map(d=>preview.time+d).filter((t,i)=>!i||t>=part.start+.025&&t<part.end-.025);
     const observations=[];
@@ -139,5 +141,5 @@ export async function reviewPortrait(asset,part,preview,hint,scene,models,signal
     }
     return {proof,alternate:replacement&&{time:replacement.time,seek:replacement.time,exact:false,
       poster:replacement.poster,quality:preview.quality,portraitProof:best}};
-  }finally{releaseVideo(video);canvas.width=canvas.height=1;}
+  }finally{release();canvas.width=canvas.height=1;}
 }

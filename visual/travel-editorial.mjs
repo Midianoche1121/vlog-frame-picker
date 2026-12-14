@@ -1,6 +1,8 @@
-import {loadSelectionReview} from "./selection-review.mjs?edition=101";
-import {loadTravelDescriptor} from "./travel-descriptor.mjs";
-import {loadTravelAesthetic} from "./travel-aesthetic.mjs";
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {readTensor} from "./scan-scheduling.mjs?edition=108";
+import {loadSelectionReview} from "./selection-review.mjs?edition=109";
+import {loadTravelDescriptor} from "./travel-descriptor.mjs?edition=109";
+import {loadTravelAesthetic} from "./travel-aesthetic.mjs?edition=110";
 
 // Compact, whitened scene embeddings let us compare framing and foreground across shots.
 function viewProjector(spec, size){
@@ -62,7 +64,7 @@ export function travelReviewer(){
         return mask;
       });
       try{
-        const [context,titles]=await Promise.all([encode(images),titleScores.data()]);
+        const [context,titles]=await Promise.all([encode(images),readTensor(titleScores)]);
         const features=context.descriptor;
         const [ratings,reviews]=await Promise.all([score(images,context),selectionReview(images,features,context.semantic)]);
         return images.map((_,i)=>{
@@ -106,7 +108,7 @@ export async function measureViews(review,image,asset,rects,known){
   const entries=[...unique],sx=image.width/asset.width,sy=image.height/asset.height;
   for(let offset=0;offset<entries.length;offset+=4){
     const batch=entries.slice(offset,offset+4),images=batch.map(([,r])=>{
-      const c=document.createElement("canvas");c.width=c.height=224;
+      const c=surface();c.width=c.height=224;
       const ctx=c.getContext("2d",{alpha:false});ctx.imageSmoothingQuality="high";
       ctx.drawImage(image,r.x*sx,r.y*sy,r.w*sx,r.h*sy,0,0,224,224);return c;
     });

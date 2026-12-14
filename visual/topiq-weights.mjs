@@ -1,5 +1,5 @@
-import {tensorRuntime} from "./model.mjs?edition=101";
-import {loadWeightModel} from "./model-download.mjs";
+import {tensorRuntime} from "./model.mjs?edition=109";
+import {loadWeightModel} from "./model-download.mjs?edition=109";
 
 let archive, model;
 
@@ -28,7 +28,7 @@ async function initialize() {
     if (item.shapeOnly) return item.value;
     if (item.value) return tf.tensor(item.value, item.shape);
     const count = item.shape.reduce((a, b) => a * b, 1);
-    if (item.f !== undefined) return tf.tensor(new Float32Array(buffer.buffer, item.f, count), item.shape);
+    if (item.f !== undefined) return tf.tensor(new Float32Array(buffer.buffer, item.f, count).slice(), item.shape);
     const channels = item.shape.at(-1);
     const scale = new Float32Array(buffer.buffer, item.scale, channels);
     const quantized = new Int8Array(buffer.buffer, item.q, count);

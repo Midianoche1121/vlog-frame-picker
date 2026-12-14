@@ -19,7 +19,36 @@ if(!reduced.matches && iris?.animate){
   reduced.addEventListener("change",honorMotionPreference);
   settle.finished.catch(()=>{}).finally(()=>reduced.removeEventListener("change",honorMotionPreference));
 }
-const hoverDevice=matchMedia("(any-hover: hover)");
+const pointerMotion=matchMedia("(min-width: 880px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)");
+
+// The original six-blade stop is also the lens. Both the case and the button
+// sit outside the text flow so opening the camera never moves the headline.
+const stop=heading.querySelector(".aperture-stop");
+const shutter=document.createElement("button");
+shutter.type="button";
+shutter.className="print-shutter";
+shutter.setAttribute("aria-label","按下快门，翻到下一张明信片");
+shutter.setAttribute("aria-controls",stack.id);
+const camera=document.createElementNS("http://www.w3.org/2000/svg","svg");
+camera.setAttribute("viewBox","0 0 56 42");
+camera.setAttribute("aria-hidden","true");
+camera.classList.add("camera-case");
+const body=document.createElementNS(camera.namespaceURI,"path");
+body.setAttribute("d","M8 10H14L17 5Q18 3 21 3H34Q37 3 38 5L41 10H48Q54 10 54 16V34Q54 40 48 40H8Q2 40 2 34V16Q2 10 8 10Z M8 6H11 M45 16H47");
+camera.append(body);
+stop.append(camera,shutter);
+let clickMotion;
+shutter.addEventListener("click",()=>{
+  clickMotion?.cancel();
+  if(!reduced.matches&&iris?.animate){
+    clickMotion=iris.animate([
+      {transform:"rotate(15deg) scale(1.15)"},
+      {offset:.35,transform:"rotate(50deg) scale(.07)"},
+      {transform:"rotate(75deg) scale(1.15)"}
+    ],{duration:330,easing:"cubic-bezier(.24,.7,.36,1)"});
+  }
+  turnTo(wrap(front+1),1,true);
+});
 
 const poses=getComputedStyle(stack);
 const restingShadow=poses.getPropertyValue("--paper-shadow").trim();
@@ -37,17 +66,33 @@ const lift=[
   {offset:1,transform:poses.getPropertyValue("--front-pose"),boxShadow:restingShadow,zIndex:aboveStack}
 ];
 
-let front=0,flight=null,pending=null,hovering=false,timer;
+let front=0,flight=null,pending=null,tiltFrame=0;
 const wrap=index=>(index+prints.length)%prints.length;
 
-function scheduleHover(delay=1650){
-  clearTimeout(timer);
-  if(!hovering||flight||document.hidden||reduced.matches||!hoverDevice.matches)return;
-  timer=setTimeout(()=>{
-    if(hovering&&!document.hidden&&stack.getClientRects().length&&!stack.querySelector("a:focus"))
-      turnTo(wrap(front+1),1,false);
-  },delay);
+// Only track the foreground print while the pointer is moving. Use the
+// stationary button as the coordinate space, never the transformed image.
+let pointerX=0,pointerY=0,tilted=null;
+function resetTilt(){
+  cancelAnimationFrame(tiltFrame);
+  tiltFrame=0;
+  tilted?.style.removeProperty("--print-tilt");
+  tilted=null;
 }
+function tilt(){
+  tiltFrame=0;
+  const {left,top,width,height}=button.getBoundingClientRect();
+  if(!width||!height||flight)return;
+  const x=(pointerX-left)/width-.5,y=(pointerY-top)/height-.5;
+  tilted=prints[front];
+  tilted.style.setProperty("--print-tilt","rotateX("+(-3.5*y).toFixed(2)+"deg) rotateY("+(4*x).toFixed(2)+"deg)");
+}
+button.addEventListener("pointermove",event=>{
+  if(!pointerMotion.matches||event.pointerType==="touch"||flight)return;
+  pointerX=event.clientX;pointerY=event.clientY;
+  if(!tiltFrame)tiltFrame=requestAnimationFrame(tilt);
+});
+button.addEventListener("pointerleave",resetTilt);
+pointerMotion.addEventListener("change",resetTilt);
 function present(manual){
   prints.forEach((print,index)=>{
     print.inert=index!==front;
@@ -61,12 +106,12 @@ function present(manual){
 }
 
 function turnTo(index,direction,manual){
-  clearTimeout(timer);
+  resetTilt();
   if(flight){
     if(manual)pending={index,direction};
     return;
   }
-  if(index===front){scheduleHover();return;}
+  if(index===front)return;
   const moving=direction>0?prints[index]:prints[front];
   const animate=index===wrap(front+direction)&&!reduced.matches&&typeof moving.animate==="function";
   if(stack.querySelector("a:focus"))button.focus({preventScroll:true});
@@ -76,9 +121,9 @@ function turnTo(index,direction,manual){
     print.dataset.depth=String(wrap(front-i));
     if(animate){print.inert=true;print.setAttribute("aria-hidden","true");}
   }
-  if(!animate){present(manual);scheduleHover();return;}
+  if(!animate){present(manual);return;}
 
-  const animation=moving.animate(lift,{duration:940,direction:direction>0?"normal":"reverse",fill:"both"});
+  const animation=moving.animate(lift,{duration:610,direction:direction>0?"normal":"reverse",fill:"both"});
   const followers=prints.filter(print=>print!==moving&&Number(print.dataset.depth)<=2).slice(0,2).map((print,i)=>{
     const dx=direction*(i?2.5:4),dy=i?1.5:-2;
     return print.animate([
@@ -86,7 +131,7 @@ function turnTo(index,direction,manual){
       {offset:.31,translate:dx+"px "+dy+"px",rotate:direction*(i ? .32 : .48)+"deg"},
       {offset:.84,translate:-dx*.36+"px "+(-dy*.4)+"px",rotate:-direction*.18+"deg"},
       {offset:1,translate:"0 0",rotate:"0deg"}
-    ],{duration:975+i*35,easing:"cubic-bezier(.3,.65,.35,1)"});
+    ],{duration:600+i*16,easing:"cubic-bezier(.3,.65,.35,1)"});
   });
   flight=animation;
   function settle(){
@@ -99,21 +144,12 @@ function turnTo(index,direction,manual){
     present(manual);
     const follow=pending;pending=null;
     if(follow)turnTo(follow.index,follow.direction,true);
-    else scheduleHover();
   }
   animation.onfinish=animation.oncancel=settle;
 }
 
-// The button stays still under the sheets. Moving edges never retrigger hover;
-// moving onto the photographer's link gives the reader time to follow it.
-button.addEventListener("pointerenter",event=>{
-  if(event.pointerType==="touch"||!hoverDevice.matches)return;
-  hovering=true;scheduleHover(300);
-});
-button.addEventListener("pointerleave",()=>{hovering=false;clearTimeout(timer);});
 button.addEventListener("click",event=>{
   if(event.detail&&performance.now()<suppressClickUntil)return;
-  if(!event.detail)hovering=false;
   turnTo(wrap(front+1),1,true);
 });
 button.addEventListener("keydown",event=>{
@@ -126,13 +162,13 @@ button.addEventListener("keydown",event=>{
     case "End": index=prints.length-1;break;
     default:return;
   }
-  event.preventDefault();hovering=false;turnTo(index,direction,true);
+  event.preventDefault();turnTo(index,direction,true);
 });
 
 let touch=null,suppressClickUntil=0;
 button.addEventListener("pointerdown",event=>{
   if(event.pointerType!=="touch"||!event.isPrimary)return;
-  hovering=false;clearTimeout(timer);suppressClickUntil=0;
+  suppressClickUntil=0;
   touch={id:event.pointerId,x:event.clientX,y:event.clientY};
 });
 button.addEventListener("pointerup",event=>{
@@ -145,10 +181,9 @@ button.addEventListener("pointerup",event=>{
 button.addEventListener("pointercancel",()=>{touch=null;});
 
 function refreshMotion(){
-  if(document.hidden||reduced.matches){clearTimeout(timer);pending=null;flight?.finish();}
-  else scheduleHover(300);
+  if(document.hidden||reduced.matches){resetTilt();clickMotion?.cancel();pending=null;flight?.finish();}
 }
 document.addEventListener("visibilitychange",refreshMotion);
 reduced.addEventListener("change",refreshMotion);
-hoverDevice.addEventListener("change",()=>scheduleHover(300));
 present(false);
+

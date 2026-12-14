@@ -1,8 +1,10 @@
-import {tensorRuntime} from "./model.mjs?edition=101";
-import {openVideo,releaseVideo,seekVideo} from "./video-io.mjs";
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {readTensor} from "./scan-scheduling.mjs?edition=108";
+import {tensorRuntime} from "./model.mjs?edition=109";
+import {acquireVideo,sampleNeighbors} from "./video-io.mjs?edition=109";
 
 function canvas(width,height){
-  const c=document.createElement("canvas");
+  const c=surface();
   c.width=width;c.height=height;
   return c.getContext("2d",{alpha:false,willReadFrequently:true});
 }
@@ -97,7 +99,7 @@ export function editReviewer(){
           return tf.softmax(x.reshape([1,-1]).matMul(head).add(bias));
         });
         try{
-          const p=await prob.data();
+          const p=await readTensor(prob);
           if(p[1]>=spec.thresholds[0]||p[1]>.75&&insetStructure)return "inset";
           if(p[2]>=(spec.confirmationTitleThreshold??spec.thresholds[1]))return "title";
           return null;
@@ -139,19 +141,22 @@ export function dissolved(a,c,b){
   return (error<.43||amplitude>.14&&error<.56)&&edgeError<.91;
 }
 export function transitionReviewer(asset,signal){
-  let video,ctx,unavailable=false;
+  let ctx,unavailable=false;
   return {
     async test(image,time){
       if(!asset.url||time<.44||time+.44>=asset.duration||unavailable)return false;
+      let reader;
       try{
-        video??=await openVideo(asset.url);ctx??=canvas(40,24);
+        reader=await acquireVideo(asset,signal);
+        const {video}=reader;
+        ctx??=canvas(40,24);
         ctx.imageSmoothingQuality="high";
         const current=sample(ctx,image);
-        await seekVideo(video,time-.42);signal.throwIfAborted();const before=sample(ctx,video);
-        await seekVideo(video,time+.42);signal.throwIfAborted();
-        return dissolved(before,current,sample(ctx,video));
+        const [before,after]=await sampleNeighbors(video,[time-.42,time+.42],signal,frame=>sample(ctx,frame));
+        return dissolved(before,current,after);
       }catch(error){signal.throwIfAborted();unavailable=true;return false;}
+      finally{reader?.release();}
     },
-    close(){if(video)releaseVideo(video);if(ctx)ctx.canvas.width=ctx.canvas.height=1;}
+    close(){if(ctx)ctx.canvas.width=ctx.canvas.height=1;}
   };
 }

@@ -1,3 +1,4 @@
+import {surface} from "./scan-surfaces.mjs?edition=109";
 // Separable triangle filter with widened support on downsampling. Training used
 // PIL bilinear RGB images and rounded after each of the two passes.
 function taps(src,dst){
@@ -14,7 +15,7 @@ function taps(src,dst){
 }
 export function travelPixels(image,w,h){
   const sw=image.videoWidth||image.naturalWidth||image.width,sh=image.videoHeight||image.naturalHeight||image.height;
-  const canvas=document.createElement('canvas');canvas.width=sw;canvas.height=sh;
+  const canvas=surface();canvas.width=sw;canvas.height=sh;
   const ctx=canvas.getContext('2d',{willReadFrequently:true,alpha:false});
   ctx.drawImage(image,0,0,sw,sh);
   const rgba=ctx.getImageData(0,0,sw,sh).data;

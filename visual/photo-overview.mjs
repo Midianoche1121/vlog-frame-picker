@@ -1,24 +1,25 @@
+import {surface,previewImage as imageOf} from "./scan-surfaces.mjs?edition=109";
 import {diagnosticSubject} from "./diagnostic.mjs?edition=102";
 import {scanReferenceTag,lacksNewSubjectProof} from "./scan-reference.mjs?edition=102";
-import {cropKey,pickKey} from "./progressive-final.mjs?edition=102";
-import {loadTravelAesthetic} from "./travel-aesthetic.mjs";
+import {cropKey,pickKey} from "./progressive-final.mjs?edition=109";
+import {loadTravelAesthetic} from "./travel-aesthetic.mjs?edition=110";
 import {firstUseQualified} from "./selection-policy.mjs?edition=102";
-import {editReviewer,transitionReviewer} from "./frame-edits.mjs?edition=101";
+import {editReviewer,transitionReviewer} from "./frame-edits.mjs?edition=109";
 import {photographicSubject} from "./photo-pair.mjs?edition=101";
 import {correctSourceSubject} from "./subject-semantics.mjs?edition=101";
-import {detector,neuralFaceDetector} from "./model.mjs?edition=101";
+import {detector,neuralFaceDetector} from "./model.mjs?edition=109";
 import {loadFaceDetector} from "./photo-face.mjs";
-import {mergeFaces,facesWithoutBodies} from "./photo-analysis.mjs?edition=101";
-import {aestheticRating} from "./photo-aesthetic.mjs?edition=102";
-import {loadPhotoSemantics} from "./photo-semantic.mjs?edition=101";
+import {mergeFaces,facesWithoutBodies} from "./photo-analysis.mjs?edition=109";
+import {aestheticRating} from "./photo-aesthetic.mjs?edition=110";
+import {loadPhotoSemantics} from "./photo-semantic.mjs?edition=109";
 import {photoRatios,inspectPixels,frameOptions,foodSubject,foodCrop,foodContainer,cropSignature,visualDistance} from "./photo-rank.mjs?edition=101";
 import {describePeople,portraitScene} from "./photo-composition.mjs?edition=101";
-import {reviewPortrait} from "./portrait-moment.mjs?edition=102";
-import {focusMap,cropFocus,visibleCoverage,eligibleCandidate,publishable,editorialMerit,nightExposure} from "./photo-quality.mjs?edition=102";
-import {cropReviewer} from "./photo-admission.mjs?edition=102";
-import {correctedPhoto,includeGenreEdits} from "./photo-edits.mjs?edition=102";
-import {loadPersonMask,personMask,foregroundObstructs} from "./person-mask.mjs?edition=101";
-import {travelReviewer,measureViews,travelSubject,lightingLandscape} from "./travel-editorial.mjs?edition=101";
+import {reviewPortrait} from "./portrait-moment.mjs?edition=109";
+import {focusMap,cropFocus,visibleCoverage,eligibleCandidate,publishable,editorialMerit,nightExposure} from "./photo-quality.mjs?edition=109";
+import {cropReviewer} from "./photo-admission.mjs?edition=109";
+import {correctedPhoto,includeGenreEdits} from "./photo-edits.mjs?edition=108";
+import {loadPersonMask,personMask,foregroundObstructs} from "./person-mask.mjs?edition=109";
+import {travelReviewer,measureViews,travelSubject,lightingLandscape} from "./travel-editorial.mjs?edition=110";
 
 import {finalModelVersion} from "./display-subject.mjs?edition=102";
 export const subjects={auto:"全部题材",portrait:"人像",landscape:"风景",food:"美食",city:"城市与建筑",documentary:"旅途人文",detail:"旅行细节",other:"旅行记录",human_nature:"人文自然"};
@@ -34,11 +35,8 @@ export async function overviewModels(){
   if(aesthetic&&!editorial)missing.push("旅行选片");
   return {objects,scenes,faces,neuralFace,aesthetic,maskModel,editorial,edits,missing};
 }
-function imageOf(url){
-  return new Promise((resolve,reject)=>{const image=new Image();image.onload=()=>resolve(image);image.onerror=()=>reject(Error("片段缩略图读取失败"));image.src=url;});
-}
 function canvas(w,h){
-  const el=document.createElement("canvas");el.width=w;el.height=h;
+  const el=surface();el.width=w;el.height=h;
   return el.getContext("2d",{willReadFrequently:true});
 }
 const notes={
@@ -98,7 +96,7 @@ export function overviewSubject(boxes,faces,semantic={}){
   const place=semantic.city||semantic.nature;
   return {genre:semantic.city?"city":semantic.nature?"landscape":"other",people:[],confidence:place?.score||0,evidence:place?.evidence};
 }
-export async function inspectPart(asset,part,models,signal,{supplemental=false,onReview}={}){
+export async function inspectPart(asset,part,models,signal,{supplemental=false,onReview,onStage}={}){
   const previews=part.previews?.length?[...part.previews]:[{time:part.coverTime,poster:part.poster,quality:part.quality}];
   const options=[],reviewCrop=cropReviewer();
   const motion=transitionReviewer(asset,signal);
@@ -106,6 +104,7 @@ export async function inspectPart(asset,part,models,signal,{supplemental=false,o
   for(const preview of previews){
     signal.throwIfAborted();if(!preview.poster)continue;
     const image=await imageOf(preview.poster),scale=Math.min(1,400/Math.max(image.width,image.height));
+    onStage?.(1);
     const edit=models.edits&&await models.edits(image);
     if(edit==="inset"){onReview?.({time:preview.time,reason:"inset"});continue;}
     // Confirm obstruction in the actual crop below. A title-head response
@@ -135,6 +134,7 @@ export async function inspectPart(asset,part,models,signal,{supplemental=false,o
     let original=overviewSubject(boxes,faces,semantic);
     const whole=embedded?{x:Math.round(bounds.x*asset.width),y:Math.round(bounds.y*asset.height),
       w:Math.round(bounds.w*asset.width),h:Math.round(bounds.h*asset.height)}:{x:0,y:0,w:asset.width,h:asset.height};
+    onStage?.(2);
     const source=models.editorial?(await measureViews(models.editorial,image,asset,[whole]))[0]:null;
     // A dominant person can be missed by the first object pass (e.g. swimming).
     // Recheck physical evidence before assigning a portrait or admitting it as a detail.
@@ -230,6 +230,7 @@ export async function inspectPart(asset,part,models,signal,{supplemental=false,o
         signature:p.signature||cropSignature(grid,p.crop,asset),merit:quality*.32+p.score*.28+(rating??4.4)*.14+.17*focus+moment};
     }
     if(source){
+      onStage?.(3);
       const frames=Object.values(ratios);
       const scores=await measureViews(models.editorial,image,asset,frames.map(f=>f.crop),embedded?null:source);
       frames.forEach((frame,i)=>{frame.editorial=scores[i];});
@@ -306,7 +307,7 @@ function framingMerit(p,asset,preferred){
   return (merit??(-1+p.score*.05))+(context ? .16 : .025)*retained+
     (preferred===p.framingRatioKey ? .036 : 0);
 }
-export function overviewAlbum(asset,ratio,mode,{includeNearby=false,formats,preferFinal=false,finalKeys}={}){
+export function overviewAlbum(asset,ratio,mode,{includeNearby=false,formats,upright=false,preferFinal=false,finalKeys}={}){
   const picks=[];
   const reviewed=p=>p.editorial?.finalModel===preferFinal&&(!finalKeys||finalKeys.has(pickKey(p)));
   const choices=formats?.length?formats:[ratio];
@@ -322,7 +323,15 @@ export function overviewAlbum(asset,ratio,mode,{includeNearby=false,formats,pref
         const corrected=correctedPhoto(asset,format,reviewed);
         return mode==="auto"||corrected.genre===mode?[corrected]:[];
       });
-      if(options.length)members.push(options.sort((a,b)=>(preferFinal?Number(reviewed(b))-Number(reviewed(a)):0)||Number(firstUseQualified(b,editorialMerit(b)))-Number(firstUseQualified(a,editorialMerit(a)))||framingMerit(b,asset,ratio.key)-framingMerit(a,asset,ratio.key))[0]);
+      if(!options.length)continue;
+      const best=options.sort((a,b)=>(preferFinal?Number(reviewed(b))-Number(reviewed(a)):0)||Number(firstUseQualified(b,editorialMerit(b)))-Number(firstUseQualified(a,editorialMerit(a)))||framingMerit(b,asset,ratio.key)-framingMerit(a,asset,ratio.key))[0];
+      // Apply intent before queue construction too, so the vertical crop can
+      // actually receive a final assessment. Never substitute an unseen crop.
+      const alternate=upright&&best.crop.w>=best.crop.h&&options.find(p=>
+        p.crop.h>p.crop.w&&p.genre===best.genre&&!p.edgeCuts&&!(p.headFit<.9)&&
+        !p.editorial?.finalSubjectBlocked&&(!preferFinal||!reviewed(best)||reviewed(p))&&
+        firstUseQualified(p,editorialMerit(p))&&editorialMerit(p)>=editorialMerit(best)-.055);
+      members.push(alternate||best);
     }
     if(includeNearby){picks.push(...members);continue;}
     const kept=[];

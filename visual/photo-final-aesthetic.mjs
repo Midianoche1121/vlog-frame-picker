@@ -1,15 +1,16 @@
-import {visibleTimeout,yieldProcessing} from "./scan-scheduling.mjs";
+import {surface} from "./scan-surfaces.mjs?edition=109";
+import {visibleTimeout,yieldProcessing} from "./scan-scheduling.mjs?edition=108";
 import {foodFingerprint} from "./meal-novelty.mjs?edition=102";
 import {loadSubjectConsensus,supportedSubjectScore} from "./subject-consensus.mjs?edition=102";
-import {reviewSubjectBlocks} from "./subject-diagram.mjs?edition=102";
-import {reviewFinalCategories} from "./final-category-review.mjs?edition=102";
-import {runFinalQueue,queueVersion,cropKey as key,pickKey} from "./progressive-final.mjs?edition=102";
-import {reviewFinalFood} from "./final-food-review.mjs?edition=102";
-import {overviewAlbum} from "./photo-overview.mjs?edition=102";
-import {extractPhotos} from "./photo-analysis.mjs?edition=101";
-import {groupedMoments} from "./photo-library.mjs?edition=102";
-import {fullFilmPicks} from "./preference-rank.mjs?edition=102";
-import {loadTravelAesthetic} from "./travel-aesthetic.mjs";
+import {reviewSubjectBlocks} from "./subject-diagram.mjs?edition=109";
+import {reviewFinalCategories} from "./final-category-review.mjs?edition=109";
+import {runFinalQueue,queueVersion,cropKey as key,pickKey} from "./progressive-final.mjs?edition=109";
+import {reviewFinalFood} from "./final-food-review.mjs?edition=109";
+import {overviewAlbum} from "./photo-overview.mjs?edition=110";
+import {extractPhotos} from "./photo-analysis.mjs?edition=109";
+import {groupedMoments} from "./photo-library.mjs?edition=108";
+import {fullFilmPicks} from "./preference-rank.mjs?edition=110";
+import {loadTravelAesthetic} from "./travel-aesthetic.mjs?edition=110";
 
 import {finalModelVersion} from "./display-subject.mjs?edition=102";
 export {finalModelVersion};
@@ -47,8 +48,8 @@ export async function refineFinalAlbum(asset,format,signal,stillCurrent,progress
   const check=()=>{signal.throwIfAborted();if(!stillCurrent())throw new DOMException("画幅已切换","AbortError");};
   check();
   if(asset.finalAssessment?.version===finalQueueVersion&&asset.finalAssessment.scope===format.scope&&asset.finalAssessment.phase==="complete")return asset.finalAssessment;
-  const options=overviewAlbum(asset,format.ratio,"auto",{formats:format.formats});
-  const all=overviewAlbum(asset,format.ratio,"auto",{formats:format.formats,includeNearby:true});
+  const options=overviewAlbum(asset,format.ratio,"auto",{upright:format.upright,formats:format.formats});
+  const all=overviewAlbum(asset,format.ratio,"auto",{upright:format.upright,formats:format.formats,includeNearby:true});
   function resolveKeys(keys,all){
     const found=new Map(all.map(p=>[pickKey(p),p]));
     if(keys.some(k=>!found.has(k))){
@@ -71,41 +72,15 @@ async function scoreRequested(asset,shortlist,extra,signal,check,progress){
   let count=requested.size-missing.length;
   progress(count,requested.size);
   if(!requested.size)return;
-  const [score,album]=await bounded(Promise.all([missing.length?loadTravelAesthetic():null,albumHead()]),signal,90000);
-  for(const precise of [true,false]){
-    const picks=missing.filter(p=>Boolean(p.exact)===precise);
-    if(!picks.length)continue;
-    let batch=[];
-    async function flush(){
-      if(!batch.length)return;
-      check();const current=batch;batch=[];
-      const images=current.map(row=>row.image);
-      const [categories,subjectSpec]=await bounded(Promise.all([reviewFinalCategories(current),loadSubjectConsensus()]),signal,90000);
-      const subjectBlocked=await bounded(reviewSubjectBlocks(current),signal,90000);
-      const foodRejected=await bounded(reviewFinalFood(current.map((row,i)=>categories[i]==="food"?{...row,genre:"food"}:row)),signal,90000);
-      const publication=[];
-      const pending=score(images,{precision:"final",onPublication:v=>publication.push(v)}).finally(()=>{for(const im of images)im.width=im.height=1;});
-      const ratings=await bounded(pending,signal,90000);
-      check();
-      if(publication.length!==current.length||publication.some(x=>!Number.isFinite(x))||ratings.length!==current.length||ratings.some(x=>!Number.isFinite(x)))throw Error("未能取得裁图评分");
-      current.forEach((row,i)=>memo.set(row.id,{rating:ratings[i],publication:publication[i],foodRejected:foodRejected[i],subjectBlocked:subjectBlocked[i],foodPrint:foodFingerprint(row.categoryEmbedding,categories[i]??row.genre),subjectScore:supportedSubjectScore(subjectSpec,row.categoryEmbedding,row.genre,categories[i]),category:categories[i],displayGenre:row.displayGenre,original:row.genre}));
-      count+=current.length;progress(count,requested.size);
-    }
-    try{
-      await extractPhotos(asset,picks,signal,Infinity,async(image,pick)=>{
-        check();
-        const {x,y,w,h}=pick.crop;
-        const factor=Math.min(1,640/Math.max(w,h));
-        const canvas=document.createElement("canvas");
-        canvas.width=Math.max(1,Math.round(w*factor));canvas.height=Math.max(1,Math.round(h*factor));
-        const ctx=canvas.getContext("2d",{alpha:false});ctx.imageSmoothingQuality="high";
-        ctx.drawImage(image,x,y,w,h,0,0,canvas.width,canvas.height);
-        batch.push({id:key(pick.time,pick.crop),image:canvas,genre:pick.detectedGenre??pick.genre});
-        if(batch.length>=3)await flush();
-        return false;
-      });
-      await flush();
-    }finally{for(const row of batch)row.image.width=row.image.height=1;}
+  const album=await bounded(albumHead(),signal,90000);
+  if(missing.length){
+    const report=n=>progress(count+n,requested.size);
+    const local=()=>measureFinal(asset,missing,signal,report,check);
+    const scores=asset.compute
+      ?await asset.compute("score",missing.map(({time,seek,exact,crop,genre,detectedGenre})=>({time,seek,exact,crop,genre,detectedGenre})),signal,report,local)
+      :await local();
+    check();
+    for(const [id,value] of scores)memo.set(id,value);
   }
   check();
   const changes=[];
@@ -132,4 +107,49 @@ async function scoreRequested(asset,shortlist,extra,signal,check,progress){
     if(extra)framing.expandedFinal=result;
     else framing.editorial=result;
   }
+}
+
+// Only plain scores cross the worker boundary. The original scope and
+// selection must still match at commit time on the main thread.
+export async function measureFinal(asset,missing,signal,progress,check=()=>signal.throwIfAborted()){
+  const score=await bounded(loadTravelAesthetic(),signal,90000);
+  const memo=new Map();
+  let count=0;
+  for(const precise of [true,false]){
+    const picks=missing.filter(p=>Boolean(p.exact)===precise);
+    if(!picks.length)continue;
+    let batch=[];
+    async function flush(){
+      if(!batch.length)return;
+      check();const current=batch;batch=[];
+      const images=current.map(row=>row.image);
+      const [categories,subjectSpec]=await bounded(Promise.all([reviewFinalCategories(current),loadSubjectConsensus()]),signal,90000);
+      const subjectBlocked=await bounded(reviewSubjectBlocks(current),signal,90000);
+      const foodRejected=await bounded(reviewFinalFood(current.map((row,i)=>categories[i]==="food"?{...row,genre:"food"}:row)),signal,90000);
+      const publication=[];
+      const pending=score(images,{precision:"final",onPublication:v=>publication.push(v)}).finally(()=>{for(const im of images)im.width=im.height=1;});
+      const ratings=await bounded(pending,signal,90000);
+      check();
+      if(publication.length!==current.length||publication.some(x=>!Number.isFinite(x))||ratings.length!==current.length||ratings.some(x=>!Number.isFinite(x)))throw Error("未能取得裁图评分");
+      current.forEach((row,i)=>memo.set(row.id,{rating:ratings[i],publication:publication[i],foodRejected:foodRejected[i],subjectBlocked:subjectBlocked[i],foodPrint:foodFingerprint(row.categoryEmbedding,categories[i]??row.genre),subjectScore:supportedSubjectScore(subjectSpec,row.categoryEmbedding,row.genre,categories[i]),category:categories[i],displayGenre:row.displayGenre,original:row.genre}));
+      count+=current.length;progress(count,missing.length);
+    }
+    try{
+      await extractPhotos(asset,picks,signal,Infinity,async(image,pick)=>{
+        check();
+        const {x,y,w,h}=pick.crop;
+        const factor=Math.min(1,640/Math.max(w,h));
+        const canvas=surface();
+        canvas.width=Math.max(1,Math.round(w*factor));canvas.height=Math.max(1,Math.round(h*factor));
+        const ctx=canvas.getContext("2d",{alpha:false});ctx.imageSmoothingQuality="high";
+        ctx.drawImage(image,x,y,w,h,0,0,canvas.width,canvas.height);
+        batch.push({id:key(pick.time,pick.crop),image:canvas,genre:pick.detectedGenre??pick.genre});
+        if(batch.length>=3)await flush();
+        return false;
+      });
+      await flush();
+    }finally{for(const row of batch)row.image.width=row.image.height=1;}
+  }
+  check();
+  return memo;
 }
